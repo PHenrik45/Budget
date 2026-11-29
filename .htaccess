@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|md|yml)$">
+    Require all denied
+</FilesMatch>
