@@ -39,8 +39,8 @@ function cls_neg(?int $v): string
 /** Celle med et postbeløb. Tryk = afstem. */
 function post_cell(?array $p, int $k, int $k0): string
 {
-    if (!$p) return '<td class="num"></td>';
-    $c = 'num amt' . ($p['a'] ? ' afstemt' : '') . ($k < $k0 ? ' past' : '') . cls_neg($p['b']);
+    if (!$p) return '<td class="num cell' . ($k === $k0 ? ' cur' : '') . '"></td>';
+    $c = 'num cell amt' . ($p['a'] ? ' afstemt' : '') . ($k < $k0 ? ' past' : '') . ($k === $k0 ? ' cur' : '') . cls_neg($p['b']);
     $title = $p['a'] ? 'Afstemt – tryk for at fjerne afstemning' : 'Tryk for at afstemme';
     return '<td class="' . $c . '" data-post="' . $p['id'] . '" title="' . $title . '">' . money($p['b'], !$p['a']) . '</td>';
 }
@@ -58,11 +58,9 @@ for ($k = $k0; $k <= $k0 + 11; $k++) $monthsJs[] = ['k' => $k, 'label' => k_labe
 $defsJs = [];
 foreach ($D['defs'] as $d) {
     $id = (int)$d['ID'];
-    $poster = [];
-    for ($k = $k0; $k <= $k0 + 11; $k++) $poster[$k] = $D['posts'][$id][$k]['b'] ?? null;
     $defsJs[] = [
         'id' => $id, 'navn' => $d['Beskrivelse'], 'header' => (bool)$d['Header'], 'aktiv' => (bool)$d['Aktiv'],
-        'def' => array_map(fn($m) => (int)$d[$m], MONTHS), 'poster' => $poster,
+        'def' => array_map(fn($m) => (int)$d[$m], MONTHS),
     ];
 }
 $kontiJs = [];
@@ -200,9 +198,9 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <tbody>
     <?php foreach ($D['defs'] as $d): $id = (int)$d['ID']; ?>
       <?php if ($d['Header']): ?>
-        <tr class="header<?= $d['Aktiv'] ? '' : ' inaktiv' ?>"><td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td><td colspan="<?= count($months) + 2 ?>"></td></tr>
+        <tr class="header<?= $d['Aktiv'] ? '' : ' inaktiv' ?>"><td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td><td class="prmd"></td><?php foreach ($months as $k): ?><td class="cell<?= $k === $k0 ? ' cur' : '' ?>"></td><?php endforeach; ?><td class="total"></td></tr>
       <?php else: ?>
-        <tr class="<?= $d['Aktiv'] ? '' : 'inaktiv' ?>">
+        <tr class="post<?= $d['Aktiv'] ? '' : ' inaktiv' ?>">
           <td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td>
           <td class="num prmd<?= cls_neg($D['prMd'][$id] ?? 0) ?>"><?= money($D['prMd'][$id] ?? 0) ?></td>
           <?php foreach ($months as $k) echo post_cell($D['posts'][$id][$k] ?? null, $k, $k0); ?>
@@ -299,11 +297,22 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <label class="grow">Placér efter<select name="efter"></select></label>
     </div>
     <div class="only-post">
-      <h4>Standardbeløb (Def) <span class="muted">– bruges når nye måneder oprettes</span></h4>
+      <div class="row">
+        <label>Frekvens<select name="frekvens">
+          <option value="0">Ingen (beløb pr. måned)</option>
+          <option value="1">Hver måned</option>
+          <option value="2">Hver 2. måned</option>
+          <option value="3">Hver 3. måned</option>
+          <option value="6">Hver 6. måned</option>
+          <option value="12">Årligt</option>
+        </select></label>
+        <label class="only-frek">Startmåned<select name="start">
+          <?php foreach (MONTHS as $i => $m): ?><option value="<?= $i ?>"><?= $m ?></option><?php endforeach; ?>
+        </select></label>
+        <label class="only-frek">Beløb (kr.)<input name="frekbeloeb" inputmode="decimal" autocomplete="off"></label>
+      </div>
       <div class="months" data-def></div>
-      <h4>De næste 12 måneder</h4>
-      <div class="months" data-poster></div>
-      <p class="hint">Når du ændrer et standardbeløb, rettes den tilsvarende kommende måned med, hvis den havde samme beløb.</p>
+      <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($k0)) ?>–<?= h(k_label($k0 + 11)) ?>). Afstemte poster ændres ikke.</p>
     </div>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>

@@ -95,12 +95,28 @@
   };
 
   // ---------------------------------------------------------------- budgetpost
+
+  // Finder fx "hver 3. måned fra januar med 1.551" i 12 månedsbeløb.
+  // Returnerer f = 0 (ingen frekvens), hvis beløbene ikke følger et fast mønster.
+  function detectFrequency(def) {
+    const nz = def.map((v, i) => [v, i]).filter(([v]) => v !== 0);
+    if (!nz.length) return { f: 0, start: 0, v: 0 };
+    const v = nz[0][0];
+    if (nz.every(([x]) => x === v)) {
+      for (const f of [1, 2, 3, 6, 12]) {
+        const start = nz[0][1];
+        if (nz.length === 12 / f && start < f && nz.every(([, i]) => (i - start) % f === 0)) return { f, start, v };
+      }
+    }
+    return { f: 0, start: nz[0][1], v };
+  }
+
   function openPost(id) {
     const dlg = $('#dlgPost');
     const form = dlg.querySelector('form');
     const isNew = !id;
     const d = isNew
-      ? { id: 0, navn: '', header: false, aktiv: true, def: Array(12).fill(0), poster: {} }
+      ? { id: 0, navn: '', header: false, aktiv: true, def: Array(12).fill(0) }
       : data.defs.find(x => x.id === id);
     if (!d) return;
     dlg.querySelector('[data-title]').textContent = isNew ? 'Opret ny post' : (d.header ? 'Ret overskrift' : 'Ret post');
@@ -119,32 +135,49 @@
 
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
     const defBox = dlg.querySelector('[data-def]');
-    const postBox = dlg.querySelector('[data-poster]');
     defBox.innerHTML = MONTHS.map((m, i) =>
       `<label>${m}<input data-i="${i}" inputmode="decimal" value="${d.def[i]}" autocomplete="off"></label>`).join('');
-    postBox.innerHTML = data.months.map(m => {
-      const v = d.poster[m.k] ?? (isNew ? d.def[MONTHS.indexOf(m.col)] : 0);
-      return `<label>${m.label}<input data-k="${m.k}" data-col="${m.col}" inputmode="decimal" value="${v ?? 0}" autocomplete="off"></label>`;
-    }).join('');
+    const inputs = [...defBox.querySelectorAll('input')];
 
-    // Ændres et standardbeløb, følger de kommende måneder med samme gamle beløb med
-    defBox.querySelectorAll('input').forEach(inp => {
-      inp.dataset.old = inp.value;
-      inp.addEventListener('input', () => {
-        const col = MONTHS[+inp.dataset.i];
-        postBox.querySelectorAll(`input[data-col="${col}"]`).forEach(p => {
-          if (p.value === inp.dataset.old) p.value = inp.value;
-        });
-        inp.dataset.old = inp.value;
-      });
-    });
+    // Genkend frekvensen ud fra standardbeløbene
+    const det = detectFrequency(d.def);
+    form.frekvens.value = String(det.f);
+    form.start.value = String(det.start);
+    form.frekbeloeb.value = det.v;
+
+    const parse = s => {
+      s = String(s).trim().replace(/\s/g, '');
+      if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+      else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+      const n = Math.round(parseFloat(s));
+      return Number.isFinite(n) ? n : 0;
+    };
+    // Med frekvens udfyldes månederne automatisk og kan ikke rettes enkeltvis
+    const apply = () => {
+      const f = +form.frekvens.value;
+      dlg.querySelectorAll('.only-frek').forEach(e => (e.hidden = f === 0));
+      inputs.forEach(inp => (inp.readOnly = f !== 0));
+      if (f === 0) return;
+      const start = +form.start.value, v = parse(form.frekbeloeb.value);
+      inputs.forEach((inp, i) => (inp.value = ((i - start) % f + f) % f === 0 ? v : 0));
+    };
+    form.frekvens.onchange = () => {
+      // Skift fra "Ingen": foreslå startmåned og beløb ud fra første måned med et beløb
+      if (+form.frekvens.value !== 0 && parse(form.frekbeloeb.value) === 0) {
+        const first = inputs.findIndex(i => parse(i.value) !== 0);
+        if (first >= 0) { form.start.value = String(first); form.frekbeloeb.value = parse(inputs[first].value); }
+      }
+      apply();
+    };
+    form.start.onchange = apply;
+    form.frekbeloeb.oninput = apply;
+    apply();
 
     openDialog(dlg, async f => {
       const header = f.type.value === 'header';
       const body = {
         id: d.id, beskrivelse: f.beskrivelse.value, aktiv: f.aktiv.checked, header: isNew ? header : d.header,
-        def: [...defBox.querySelectorAll('input')].map(i => i.value),
-        poster: Object.fromEntries([...postBox.querySelectorAll('input')].map(i => [i.dataset.k, i.value])),
+        def: inputs.map(i => i.value),
       };
       if (isNew) body.efter = +f.efter.value || 0;
       await save('post_gem', body, isNew ? 'Posten er oprettet' : 'Posten er gemt');

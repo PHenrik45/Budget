@@ -118,12 +118,10 @@ switch ($action) {
 
         if (!$header && $aktiv) {
             ensure_rows($k0);
-            // Beløb for de kommende måneder
-            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ? WHERE PostDefID = ? AND Aar = ? AND Maaned = ?');
-            foreach ((array)($in['poster'] ?? []) as $k => $v) {
-                $k = (int)$k;
-                if ($k < $k0 - 12 || $k > $k0 + 11) continue;
-                $upd->execute([amount($v), $newId, k_year($k), k_month($k)]);
+            // De næste 12 måneders poster følger standardbeløbene (afstemte poster røres ikke)
+            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ? WHERE PostDefID = ? AND Aar = ? AND Maaned = ? AND Afstemt = 0');
+            for ($k = $k0; $k <= $k0 + 11; $k++) {
+                $upd->execute([$md[k_col($k)], $newId, k_year($k), k_month($k)]);
             }
         }
         out(['ok' => true, 'id' => $newId]);
