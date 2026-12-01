@@ -22,4 +22,4 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget** og **Konti**.
   Balance = aktuel banksaldo − saldo efter konti − manglende poster.
 
 ## Tabeller
-Nye rækker får `ID = MAX(ID) + 1`, da tabellerne ikke har auto-increment.
+Alle tabeller har `ID` som auto-increment primærnøgle.

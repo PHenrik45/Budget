@@ -167,14 +167,9 @@ function start_session(): void
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
 
-// ---------------------------------------------------------------- nye ID'er
+// ---------------------------------------------------------------- lås
 
-/** Tabellerne har ikke auto-increment, så nye ID'er findes som MAX(ID)+1. */
-function next_id(string $symbol): int
-{
-    return (int)db()->query('SELECT COALESCE(MAX(ID), 0) + 1 FROM ' . t($symbol))->fetchColumn();
-}
-
+/** Forhindrer at to samtidige sidevisninger opretter de samme poster to gange. */
 function with_lock(callable $fn)
 {
     $pdo = db();

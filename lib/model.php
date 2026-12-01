@@ -24,13 +24,11 @@ function ensure_rows(int $k0): void
             foreach ($pdo->query("SELECT PostDefID, $kExpr AS k FROM " . t('Poster') . " WHERE PostDefID IN ($ids) AND $kExpr BETWEEN $k0 AND $kEnd") as $r) {
                 $have[$r['PostDefID'] . ':' . $r['k']] = true;
             }
-            $ins = $pdo->prepare('INSERT INTO ' . t('Poster') . ' (ID, PostDefID, Maaned, Aar, Beloeb, Afstemt) VALUES (?,?,?,?,?,0)');
-            $id = null;
+            $ins = $pdo->prepare('INSERT INTO ' . t('Poster') . ' (PostDefID, Maaned, Aar, Beloeb, Afstemt) VALUES (?,?,?,?,0)');
             foreach ($defs as $d) {
                 for ($k = $k0; $k <= $kEnd; $k++) {
                     if (isset($have[$d['ID'] . ':' . $k])) continue;
-                    $id ??= next_id('Poster');
-                    $ins->execute([$id++, $d['ID'], k_month($k), k_year($k), (int)$d[k_col($k)]]);
+                    $ins->execute([$d['ID'], k_month($k), k_year($k), (int)$d[k_col($k)]]);
                 }
             }
         }
@@ -38,10 +36,9 @@ function ensure_rows(int $k0): void
         // ---- KontoPoster ud fra KontoDef (saldoen kædes videre fra forrige måned)
         $konti = $pdo->prepare('SELECT * FROM ' . t('KontoDef') . ' WHERE BudgetNr = ? AND Aktiv = 1');
         $konti->execute([$nr]);
-        $ins = $pdo->prepare('INSERT INTO ' . t('KontoPoster') . ' (ID, KontoDefID, Maaned, Aar, SaldoFoer, Indsat, Forbrug, FastIndsat) VALUES (?,?,?,?,?,0,0,?)');
+        $ins = $pdo->prepare('INSERT INTO ' . t('KontoPoster') . ' (KontoDefID, Maaned, Aar, SaldoFoer, Indsat, Forbrug, FastIndsat) VALUES (?,?,?,?,0,0,?)');
         $prevSt = $pdo->prepare("SELECT * FROM " . t('KontoPoster') . " WHERE KontoDefID = ? AND $kExpr < ? ORDER BY Aar DESC, Maaned DESC LIMIT 1");
         $rowsSt = $pdo->prepare("SELECT *, $kExpr AS k FROM " . t('KontoPoster') . " WHERE KontoDefID = ? AND $kExpr BETWEEN ? AND ?");
-        $id = null;
         foreach ($konti->fetchAll() as $kd) {
             $rowsSt->execute([$kd['ID'], $k0, $kEnd]);
             $rows = [];
@@ -55,9 +52,8 @@ function ensure_rows(int $k0): void
                     $saldo = konto_saldo_efter($rows[$k]);
                     continue;
                 }
-                $id ??= next_id('KontoPoster');
                 $fast = (int)$kd['MdIndbetaling'];
-                $ins->execute([$id++, $kd['ID'], k_month($k), k_year($k), $saldo, $fast]);
+                $ins->execute([$kd['ID'], k_month($k), k_year($k), $saldo, $fast]);
                 $saldo += $fast;
             }
         }
@@ -69,8 +65,8 @@ function ensure_rows(int $k0): void
             $st = $pdo->prepare("SELECT Loen1, Loen2 FROM " . t('Saldo') . " WHERE BudgetNr = ? AND $kExpr < ? ORDER BY Aar DESC, Maaned DESC LIMIT 1");
             $st->execute([$nr, $k0]);
             $l = $st->fetch() ?: ['Loen1' => 0, 'Loen2' => 0];
-            $pdo->prepare('INSERT INTO ' . t('Saldo') . ' (ID, Maaned, Aar, Saldo, Loen1, Loen2, BudgetNr) VALUES (?,?,?,0,?,?,?)')
-                ->execute([next_id('Saldo'), k_month($k0), k_year($k0), $l['Loen1'], $l['Loen2'], $nr]);
+            $pdo->prepare('INSERT INTO ' . t('Saldo') . ' (Maaned, Aar, Saldo, Loen1, Loen2, BudgetNr) VALUES (?,?,0,?,?,?)')
+                ->execute([k_month($k0), k_year($k0), $l['Loen1'], $l['Loen2'], $nr]);
         }
     });
 }

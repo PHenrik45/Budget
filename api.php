@@ -108,10 +108,10 @@ switch ($action) {
                     $orden = (int)$st->fetchColumn();
                 }
                 $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = Orden + 1 WHERE BudgetNr = ? AND Orden > ?')->execute([$nr, $orden]);
-                $newId = next_id('Def');
                 $cols = implode(', ', array_map(fn($m) => "`$m`", MONTHS));
-                $pdo->prepare('INSERT INTO ' . t('Def') . " (ID, Beskrivelse, $cols, Aktiv, Header, BudgetNr, Orden) VALUES (" . str_repeat('?, ', 17) . '?)')
-                    ->execute(array_merge([$newId, $navn], array_values($md), [$aktiv, $header, $nr, $orden + 1]));
+                $pdo->prepare('INSERT INTO ' . t('Def') . " (Beskrivelse, $cols, Aktiv, Header, BudgetNr, Orden) VALUES (" . str_repeat('?, ', 16) . '?)')
+                    ->execute(array_merge([$navn], array_values($md), [$aktiv, $header, $nr, $orden + 1]));
+                $newId = (int)$pdo->lastInsertId();
             }
             $pdo->commit();
         });
@@ -152,10 +152,9 @@ switch ($action) {
             $id = with_lock(function (PDO $pdo) use ($navn, $mdInd, $aktiv, $nr) {
                 $st = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) + 1 FROM ' . t('KontoDef') . ' WHERE BudgetNr = ?');
                 $st->execute([$nr]);
-                $id = next_id('KontoDef');
-                $pdo->prepare('INSERT INTO ' . t('KontoDef') . ' (ID, Beskrivelse, MdIndbetaling, Aktiv, BudgetNr, Orden) VALUES (?,?,?,?,?,?)')
-                    ->execute([$id, $navn, $mdInd, $aktiv, $nr, (int)$st->fetchColumn()]);
-                return $id;
+                $pdo->prepare('INSERT INTO ' . t('KontoDef') . ' (Beskrivelse, MdIndbetaling, Aktiv, BudgetNr, Orden) VALUES (?,?,?,?,?)')
+                    ->execute([$navn, $mdInd, $aktiv, $nr, (int)$st->fetchColumn()]);
+                return (int)$pdo->lastInsertId();
             });
             ensure_rows($k0);
             $start = amount($in['startsaldo'] ?? 0);
@@ -196,8 +195,8 @@ switch ($action) {
             } else {
                 $row = ['Saldo' => 0, 'Loen1' => 0, 'Loen2' => 0];
                 $row[$felt] = $v;
-                $pdo->prepare('INSERT INTO ' . t('Saldo') . ' (ID, Maaned, Aar, Saldo, Loen1, Loen2, BudgetNr) VALUES (?,?,?,?,?,?,?)')
-                    ->execute([next_id('Saldo'), k_month($k), k_year($k), $row['Saldo'], $row['Loen1'], $row['Loen2'], $nr]);
+                $pdo->prepare('INSERT INTO ' . t('Saldo') . ' (Maaned, Aar, Saldo, Loen1, Loen2, BudgetNr) VALUES (?,?,?,?,?,?)')
+                    ->execute([k_month($k), k_year($k), $row['Saldo'], $row['Loen1'], $row['Loen2'], $nr]);
             }
         });
         out();
