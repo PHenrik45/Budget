@@ -1,21 +1,25 @@
-# Budgetstyring
+# Budget
 
-En lille budgetside i PHP + SQLite til at planlægge og følge op på husholdningens budget.
+Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget** og **Konti**.
 
-## Funktioner
-- **Oversigt** pr. måned: indtægter, udgifter, hvor meget der er tilbage af budgettet (og pr. dag resten af måneden), budget mod faktisk pr. kategori med statusbjælker, og fordeling af udgifter.
-- **Posteringer**: tilføj, ret, slet og søg. Beløb kan skrives på dansk (`1.234,50`).
-- **År**: graf og tabel med indtægter/udgifter mod budget for hver måned, akkumuleret resultat, CSV-eksport (åbner i Excel).
-- **Kategorier**: indtægts- og udgiftskategorier med et standardbudget pr. måned. Budgettet for en enkelt måned kan ændres direkte i oversigten (klik på beløbet; ryd feltet for at gå tilbage til standard).
-- Beskyttet med adgangskode, som oprettes første gang siden åbnes.
+## Opsætning
+- Kræver PHP 8.1+ med `pdo_mysql`.
+- `config.php` (database, mail og tabelnavne) ligger kun på serveren og er ikke i git. Se `config.example.php`.
+  Siden leder efter `config.php` i sin egen mappe og op til tre mapper længere oppe.
+- Kun IP-adresser i IP-tabellen har adgang. Ved besøg fra en ukendt IP sendes en mail (højst én pr. IP pr. døgn), hvis mail er slået til.
+- Deploy sker automatisk via FTP ved push til `main`.
 
-## Drift
-- Kræver PHP 8.1+ med `pdo_sqlite`.
-- Data ligger i `data/budget.sqlite`, som oprettes automatisk. Mappen er spærret for webadgang via `.htaccess`, og databasen er ikke med i git, så den overskrives ikke ved deploy.
-- Deploy sker automatisk via FTP til Nordicway ved push til `main` (se `.github/workflows/deploy.yml`).
-- Tag jævnligt en kopi af `data/budget.sqlite` som backup.
+## Sådan virker det
+- **Budgetmåned:** En ny måned starter den sidste torsdag i den foregående kalendermåned.
+  Budget og Konti viser altid den aktuelle måned og de 11 næste.
+- **Nye måneder:** Siden opretter selv manglende `Poster` ud fra `Def` og manglende `KontoPoster` ud fra `KontoDef`
+  (opsparing = `MdIndbetaling`, saldoen kædes videre fra forrige måned).
+- **Afstemning:** Tryk på et beløb for at afstemme det (gråt) eller fjerne afstemningen.
+- **Redigering:** Tryk på en posts beskrivelse for at ændre standardbeløbene (`Def`) og de næste 12 måneders beløb.
+  Tryk på en kontos navn for at ændre navn, månedlig indbetaling og saldo. Tryk på Opsparing, Indsat eller Forbrug for at ændre en måned.
+- **Afstemning af saldo:** Saldo efter konti = startpunkt + (budget pr. md. + fast opsparing) − månedens poster + kontoindsat − kontoforbrug.
+  For den aktuelle måned er startpunktet forrige måneds aktuelle banksaldo minus dens manglende poster; kommende måneder bygger videre på den beregnede saldo.
+  Balance = aktuel banksaldo − saldo efter konti − manglende poster.
 
-## Lokal kørsel
-```
-php -S 127.0.0.1:8000
-```
+## Tabeller
+Alle tabeller har `ID` som auto-increment primærnøgle.

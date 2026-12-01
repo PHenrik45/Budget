@@ -1,4 +1,4 @@
 Options -Indexes
-<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|md|yml)$">
+<FilesMatch "^(config(\.example)?\.php|.*\.(sqlite|sqlite-wal|sqlite-shm|md|yml|json))$">
     Require all denied
 </FilesMatch>
