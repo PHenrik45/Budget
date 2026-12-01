@@ -1,13 +1,14 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/lib/bootstrap.php';
+require __DIR__ . '/lib/app.php';
+require __DIR__ . '/lib/model.php';
 
-start_session();
 header('X-Content-Type-Options: nosniff');
+require_access();
+start_session();
 
-function out($data, int $code = 200): never
+function out(array $data = ['ok' => true]): never
 {
-    http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
@@ -15,217 +16,191 @@ function out($data, int $code = 200): never
 
 function fail(string $msg, int $code = 400): never
 {
-    out(['error' => $msg], $code);
+    fatal($msg, $code);
 }
 
-function valid_month(string $m): bool
+function amount($v): int
 {
-    return (bool)preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m);
-}
-
-function valid_date(string $d): bool
-{
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) return false;
-    [$y, $m, $dd] = array_map('intval', explode('-', $d));
-    return checkdate($m, $dd, $y);
-}
-
-function to_ore($v): int
-{
-    if (is_string($v)) {
-        $v = str_replace(' ', '', trim($v));
-        if (str_contains($v, ',')) {
-            $v = str_replace(['.', ','], ['', '.'], $v);          // 1.234,50 -> 1234.50
-        } elseif (preg_match('/^-?\d{1,3}(\.\d{3})+$/', $v)) {
-            $v = str_replace('.', '', $v);                         // 30.000 -> 30000
-        }
+    if (is_int($v)) return $v;
+    $s = str_replace([' ', "\u{00A0}"], '', trim((string)$v));
+    if ($s === '' || $s === '-') return 0;
+    if (str_contains($s, ',')) {
+        $s = str_replace(['.', ','], ['', '.'], $s);            // 1.234,50
+    } elseif (preg_match('/^-?\d{1,3}(\.\d{3})+$/', $s)) {
+        $s = str_replace('.', '', $s);                          // 30.000
     }
-    if (!is_numeric($v)) fail('Ugyldigt beløb');
-    $o = (int)round(((float)$v) * 100);
-    if (abs($o) > 100_000_000_000) fail('Beløbet er for stort');
-    return $o;
+    if (!is_numeric($s)) fail('Ugyldigt beløb: ' . $v);
+    $n = (int)round((float)$s);
+    if (abs($n) > 2_000_000_000) fail('Beløbet er for stort');
+    return $n;
 }
 
-function category_exists(int $id): bool
+function name($v): string
 {
-    $st = db()->prepare('SELECT 1 FROM categories WHERE id = ?');
-    $st->execute([$id]);
-    return (bool)$st->fetchColumn();
+    $s = trim((string)$v);
+    if ($s === '') fail('Beskrivelsen mangler');
+    return mb_substr($s, 0, 50);
 }
 
-$action = $_GET['action'] ?? '';
-
-if (!is_logged_in()) fail('Ikke logget ind', 401);
-
-$method = $_SERVER['REQUEST_METHOD'];
-$in = [];
-if ($method === 'POST') {
-    if (!hash_equals($_SESSION['csrf'], $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) fail('Ugyldig sikkerhedsnøgle – genindlæs siden', 403);
-    $in = json_decode(file_get_contents('php://input') ?: '{}', true);
-    if (!is_array($in)) fail('Ugyldigt input');
-}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Kun POST', 405);
+if (!hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) fail('Sessionen er udløbet – genindlæs siden.', 403);
+$in = json_decode(file_get_contents('php://input') ?: '{}', true);
+if (!is_array($in)) fail('Ugyldigt input');
 
 $pdo = db();
+$nr = budget_nr();
+$k0 = current_k();
+$action = (string)($_GET['action'] ?? '');
 
-/** Effective budget per category for a month (override or default). */
-function month_budgets(string $month): array
+/** Tjekker at en Def-række hører til dette budget. */
+function own_def(int $id): array
 {
-    $st = db()->prepare(
-        'SELECT c.id, COALESCE(b.amount, c.default_amount) AS amount, b.amount IS NOT NULL AS overridden
-         FROM categories c LEFT JOIN budgets b ON b.category_id = c.id AND b.month = ?'
-    );
-    $st->execute([$month]);
-    $res = [];
-    foreach ($st as $r) $res[(int)$r['id']] = ['amount' => (int)$r['amount'], 'overridden' => (bool)$r['overridden']];
-    return $res;
+    $st = db()->prepare('SELECT * FROM ' . t('Def') . ' WHERE ID = ? AND BudgetNr = ?');
+    $st->execute([$id, budget_nr()]);
+    return $st->fetch() ?: fail('Posten findes ikke');
+}
+
+function own_konto(int $id): array
+{
+    $st = db()->prepare('SELECT * FROM ' . t('KontoDef') . ' WHERE ID = ? AND BudgetNr = ?');
+    $st->execute([$id, budget_nr()]);
+    return $st->fetch() ?: fail('Kontoen findes ikke');
 }
 
 switch ($action) {
-    case 'state': {
-        $month = (string)($_GET['month'] ?? date('Y-m'));
-        if (!valid_month($month)) fail('Ugyldig måned');
-        $cats = $pdo->query('SELECT id, name, type, default_amount, sort, archived FROM categories ORDER BY type DESC, sort, name')->fetchAll();
-        $budgets = month_budgets($month);
-        $st = $pdo->prepare('SELECT category_id, SUM(amount) AS s FROM transactions WHERE substr(date,1,7) = ? GROUP BY category_id');
-        $st->execute([$month]);
-        $actual = [];
-        foreach ($st as $r) $actual[(int)$r['category_id']] = (int)$r['s'];
-        foreach ($cats as &$c) {
-            $id = (int)$c['id'];
-            $c['id'] = $id;
-            $c['default_amount'] = (int)$c['default_amount'];
-            $c['archived'] = (bool)$c['archived'];
-            $c['budget'] = $budgets[$id]['amount'] ?? 0;
-            $c['overridden'] = $budgets[$id]['overridden'] ?? false;
-            $c['actual'] = $actual[$id] ?? 0;
-        }
-        unset($c);
-        $st = $pdo->prepare('SELECT id, date, category_id, amount, note FROM transactions WHERE substr(date,1,7) = ? ORDER BY date DESC, id DESC');
-        $st->execute([$month]);
-        $tx = array_map(fn($t) => ['id' => (int)$t['id'], 'date' => $t['date'], 'category_id' => (int)$t['category_id'], 'amount' => (int)$t['amount'], 'note' => $t['note']], $st->fetchAll());
-        out(['month' => $month, 'categories' => $cats, 'transactions' => $tx]);
+
+    // Tryk på et beløb: skift afstemt
+    case 'afstem': {
+        $st = $pdo->prepare('SELECT p.ID, p.Afstemt FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID WHERE p.ID = ? AND d.BudgetNr = ?');
+        $st->execute([(int)($in['id'] ?? 0), $nr]);
+        $p = $st->fetch() ?: fail('Posten findes ikke');
+        $new = $p['Afstemt'] ? 0 : 1;
+        $pdo->prepare('UPDATE ' . t('Poster') . ' SET Afstemt = ? WHERE ID = ?')->execute([$new, $p['ID']]);
+        out(['ok' => true, 'afstemt' => (bool)$new]);
     }
 
-    case 'year': {
-        $year = (int)($_GET['year'] ?? date('Y'));
-        if ($year < 1900 || $year > 3000) fail('Ugyldigt år');
-        $types = [];
-        foreach ($pdo->query('SELECT id, type FROM categories') as $r) $types[(int)$r['id']] = $r['type'];
-        $st = $pdo->prepare('SELECT substr(date,6,2) AS m, category_id, SUM(amount) AS s FROM transactions WHERE substr(date,1,4) = ? GROUP BY m, category_id');
-        $st->execute([(string)$year]);
-        $act = [];
-        foreach ($st as $r) {
-            $t = $types[(int)$r['category_id']] ?? 'expense';
-            $act[(int)$r['m']][$t] = ($act[(int)$r['m']][$t] ?? 0) + (int)$r['s'];
-        }
-        $months = [];
-        for ($m = 1; $m <= 12; $m++) {
-            $key = sprintf('%04d-%02d', $year, $m);
-            $b = ['income' => 0, 'expense' => 0];
-            foreach (month_budgets($key) as $id => $row) {
-                $b[$types[$id] ?? 'expense'] += $row['amount'];
+    // Tryk på beskrivelsen: gem Def og de kommende måneders poster (eller opret ny post)
+    case 'post_gem': {
+        $id = (int)($in['id'] ?? 0);
+        $header = !empty($in['header']) ? 1 : 0;
+        $aktiv = !empty($in['aktiv']) ? 1 : 0;
+        $navn = name($in['beskrivelse'] ?? '');
+        $md = [];
+        foreach (MONTHS as $i => $m) $md[$m] = $header ? 0 : amount($in['def'][$i] ?? 0);
+
+        with_lock(function (PDO $pdo) use ($id, $header, $aktiv, $navn, $md, $in, $nr, $k0, &$newId) {
+            $pdo->beginTransaction();
+            if ($id) {
+                own_def($id);
+                $sets = implode(', ', array_map(fn($m) => "`$m` = ?", MONTHS));
+                $pdo->prepare('UPDATE ' . t('Def') . " SET Beskrivelse = ?, Aktiv = ?, $sets WHERE ID = ?")
+                    ->execute(array_merge([$navn, $aktiv], array_values($md), [$id]));
+                $newId = $id;
+            } else {
+                // Indsæt efter den valgte række
+                $after = (int)($in['efter'] ?? 0);
+                $orden = 0;
+                if ($after) {
+                    $orden = (int)own_def($after)['Orden'];
+                } else {
+                    $st = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) FROM ' . t('Def') . ' WHERE BudgetNr = ?');
+                    $st->execute([$nr]);
+                    $orden = (int)$st->fetchColumn();
+                }
+                $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = Orden + 1 WHERE BudgetNr = ? AND Orden > ?')->execute([$nr, $orden]);
+                $newId = next_id('Def');
+                $cols = implode(', ', array_map(fn($m) => "`$m`", MONTHS));
+                $pdo->prepare('INSERT INTO ' . t('Def') . " (ID, Beskrivelse, $cols, Aktiv, Header, BudgetNr, Orden) VALUES (" . str_repeat('?, ', 17) . '?)')
+                    ->execute(array_merge([$newId, $navn], array_values($md), [$aktiv, $header, $nr, $orden + 1]));
             }
-            $months[] = [
-                'month' => $key,
-                'budget_income' => $b['income'],
-                'budget_expense' => $b['expense'],
-                'actual_income' => $act[$m]['income'] ?? 0,
-                'actual_expense' => $act[$m]['expense'] ?? 0,
-            ];
+            $pdo->commit();
+        });
+
+        if (!$header && $aktiv) {
+            ensure_rows($k0);
+            // Beløb for de kommende måneder
+            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ? WHERE PostDefID = ? AND Aar = ? AND Maaned = ?');
+            foreach ((array)($in['poster'] ?? []) as $k => $v) {
+                $k = (int)$k;
+                if ($k < $k0 - 12 || $k > $k0 + 11) continue;
+                $upd->execute([amount($v), $newId, k_year($k), k_month($k)]);
+            }
         }
-        out(['year' => $year, 'months' => $months]);
+        out(['ok' => true, 'id' => $newId]);
     }
 
-    case 'export': {
-        $year = (int)($_GET['year'] ?? date('Y'));
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="budget-posteringer-' . $year . '.csv"');
-        $f = fopen('php://output', 'w');
-        fwrite($f, "\xEF\xBB\xBF");
-        fputcsv($f, ['Dato', 'Kategori', 'Type', 'Beløb', 'Note'], ';');
-        $st = $pdo->prepare('SELECT t.date, c.name, c.type, t.amount, t.note FROM transactions t JOIN categories c ON c.id = t.category_id WHERE substr(t.date,1,4) = ? ORDER BY t.date, t.id');
-        $st->execute([(string)$year]);
-        foreach ($st as $r) {
-            fputcsv($f, [$r['date'], $r['name'], $r['type'] === 'income' ? 'Indtægt' : 'Udgift', number_format($r['amount'] / 100, 2, ',', ''), $r['note']], ';');
-        }
-        exit;
-    }
-
-    case 'tx_save': {
-        $date = (string)($in['date'] ?? '');
-        $cat = (int)($in['category_id'] ?? 0);
-        $amount = to_ore($in['amount'] ?? '');
-        $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 200);
-        if (!valid_date($date)) fail('Ugyldig dato');
-        if (!category_exists($cat)) fail('Vælg en kategori');
-        if ($amount === 0) fail('Beløbet må ikke være 0');
+    // Tryk på kontonavnet: navn, månedlig indbetaling, aktiv, startsaldo (eller opret ny konto)
+    case 'konto_gem': {
         $id = (int)($in['id'] ?? 0);
+        $navn = name($in['beskrivelse'] ?? '');
+        $mdInd = amount($in['md'] ?? 0);
+        $aktiv = !empty($in['aktiv']) ? 1 : 0;
         if ($id) {
-            $pdo->prepare('UPDATE transactions SET date=?, category_id=?, amount=?, note=? WHERE id=?')->execute([$date, $cat, $amount, $note, $id]);
+            $old = own_konto($id);
+            $pdo->prepare('UPDATE ' . t('KontoDef') . ' SET Beskrivelse = ?, MdIndbetaling = ?, Aktiv = ? WHERE ID = ?')->execute([$navn, $mdInd, $aktiv, $id]);
+            $kExpr = '(Aar * 12 + Maaned - 1)';
+            if (!empty($in['opdater_fremtid']) && $mdInd !== (int)$old['MdIndbetaling']) {
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . " SET FastIndsat = ? WHERE KontoDefID = ? AND $kExpr >= ?")->execute([$mdInd, $id, $k0]);
+            }
+            if (array_key_exists('startsaldo', $in) && $in['startsaldo'] !== null && $in['startsaldo'] !== '') {
+                ensure_rows($k0);
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' SET SaldoFoer = ? WHERE KontoDefID = ? AND Aar = ? AND Maaned = ?')
+                    ->execute([amount($in['startsaldo']), $id, k_year($k0), k_month($k0)]);
+            }
+            rechain_konto($id, $k0);
         } else {
-            $pdo->prepare('INSERT INTO transactions (date, category_id, amount, note) VALUES (?,?,?,?)')->execute([$date, $cat, $amount, $note]);
-            $id = (int)$pdo->lastInsertId();
+            $id = with_lock(function (PDO $pdo) use ($navn, $mdInd, $aktiv, $nr) {
+                $st = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) + 1 FROM ' . t('KontoDef') . ' WHERE BudgetNr = ?');
+                $st->execute([$nr]);
+                $id = next_id('KontoDef');
+                $pdo->prepare('INSERT INTO ' . t('KontoDef') . ' (ID, Beskrivelse, MdIndbetaling, Aktiv, BudgetNr, Orden) VALUES (?,?,?,?,?,?)')
+                    ->execute([$id, $navn, $mdInd, $aktiv, $nr, (int)$st->fetchColumn()]);
+                return $id;
+            });
+            ensure_rows($k0);
+            $start = amount($in['startsaldo'] ?? 0);
+            if ($start !== 0) {
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' SET SaldoFoer = ? WHERE KontoDefID = ? AND Aar = ? AND Maaned = ?')
+                    ->execute([$start, $id, k_year($k0), k_month($k0)]);
+                rechain_konto($id, $k0);
+            }
         }
         out(['ok' => true, 'id' => $id]);
     }
 
-    case 'tx_delete': {
-        $pdo->prepare('DELETE FROM transactions WHERE id = ?')->execute([(int)($in['id'] ?? 0)]);
-        out(['ok' => true]);
+    // Tryk på Indsat / Forbrug / Opsparing i en måned
+    case 'kontopost': {
+        $felt = (string)($in['felt'] ?? '');
+        if (!in_array($felt, ['Indsat', 'Forbrug', 'FastIndsat'], true)) fail('Ugyldigt felt');
+        $st = $pdo->prepare('SELECT kp.*, (kp.Aar * 12 + kp.Maaned - 1) AS k FROM ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . ' kd ON kd.ID = kp.KontoDefID WHERE kp.ID = ? AND kd.BudgetNr = ?');
+        $st->execute([(int)($in['id'] ?? 0), $nr]);
+        $r = $st->fetch() ?: fail('Kontoposten findes ikke');
+        $pdo->prepare('UPDATE ' . t('KontoPoster') . " SET `$felt` = ? WHERE ID = ?")->execute([amount($in['beloeb'] ?? 0), $r['ID']]);
+        rechain_konto((int)$r['KontoDefID'], (int)$r['k']);
+        out();
     }
 
-    case 'budget_set': {
-        $cat = (int)($in['category_id'] ?? 0);
-        $month = (string)($in['month'] ?? '');
-        if (!category_exists($cat)) fail('Ukendt kategori');
-        if (!valid_month($month)) fail('Ugyldig måned');
-        if (($in['amount'] ?? null) === null || $in['amount'] === '') {
-            $pdo->prepare('DELETE FROM budgets WHERE category_id = ? AND month = ?')->execute([$cat, $month]);
-        } else {
-            $amount = to_ore($in['amount']);
-            if ($amount < 0) fail('Budget kan ikke være negativt');
-            $pdo->prepare('INSERT INTO budgets (category_id, month, amount) VALUES (?,?,?) ON CONFLICT(category_id, month) DO UPDATE SET amount = excluded.amount')
-                ->execute([$cat, $month, $amount]);
-        }
-        out(['ok' => true]);
-    }
-
-    case 'cat_save': {
-        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 60);
-        $type = (string)($in['type'] ?? '');
-        if ($name === '') fail('Navn mangler');
-        if (!in_array($type, ['income', 'expense'], true)) fail('Ugyldig type');
-        $def = to_ore($in['default_amount'] ?? 0);
-        if ($def < 0) fail('Budget kan ikke være negativt');
-        $archived = !empty($in['archived']) ? 1 : 0;
-        $id = (int)($in['id'] ?? 0);
-        if ($id) {
-            if (!category_exists($id)) fail('Ukendt kategori');
-            $pdo->prepare('UPDATE categories SET name=?, type=?, default_amount=?, archived=? WHERE id=?')->execute([$name, $type, $def, $archived, $id]);
-        } else {
-            $sort = (int)$pdo->query('SELECT COALESCE(MAX(sort),0)+1 FROM categories')->fetchColumn();
-            $pdo->prepare('INSERT INTO categories (name, type, default_amount, sort, archived) VALUES (?,?,?,?,?)')->execute([$name, $type, $def, $sort, $archived]);
-            $id = (int)$pdo->lastInsertId();
-        }
-        out(['ok' => true, 'id' => $id]);
-    }
-
-    case 'cat_delete': {
-        $id = (int)($in['id'] ?? 0);
-        $st = $pdo->prepare('SELECT COUNT(*) FROM transactions WHERE category_id = ?');
-        $st->execute([$id]);
-        if ((int)$st->fetchColumn() > 0) fail('Kategorien har posteringer. Arkivér den i stedet, eller slet posteringerne først.');
-        $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$id]);
-        out(['ok' => true]);
-    }
-
-    case 'password': {
-        $old = (string)($in['old'] ?? '');
-        $new = (string)($in['new'] ?? '');
-        if (!password_verify($old, (string)setting('password_hash'))) fail('Nuværende adgangskode er forkert');
-        if (mb_strlen($new) < 8) fail('Ny adgangskode skal være mindst 8 tegn');
-        set_setting('password_hash', password_hash($new, PASSWORD_DEFAULT));
-        out(['ok' => true]);
+    // Løn og aktuel banksaldo for en måned
+    case 'saldo': {
+        $felt = (string)($in['felt'] ?? '');
+        if (!in_array($felt, ['Saldo', 'Loen1', 'Loen2'], true)) fail('Ugyldigt felt');
+        $k = (int)($in['k'] ?? $k0);
+        if ($k < $k0 - 24 || $k > $k0 + 11) fail('Ugyldig måned');
+        $v = amount($in['beloeb'] ?? 0);
+        with_lock(function (PDO $pdo) use ($felt, $k, $v, $nr) {
+            $st = $pdo->prepare('SELECT ID FROM ' . t('Saldo') . ' WHERE BudgetNr = ? AND Aar = ? AND Maaned = ? ORDER BY ID LIMIT 1');
+            $st->execute([$nr, k_year($k), k_month($k)]);
+            $id = $st->fetchColumn();
+            if ($id) {
+                $pdo->prepare('UPDATE ' . t('Saldo') . " SET `$felt` = ? WHERE ID = ?")->execute([$v, $id]);
+            } else {
+                $row = ['Saldo' => 0, 'Loen1' => 0, 'Loen2' => 0];
+                $row[$felt] = $v;
+                $pdo->prepare('INSERT INTO ' . t('Saldo') . ' (ID, Maaned, Aar, Saldo, Loen1, Loen2, BudgetNr) VALUES (?,?,?,?,?,?,?)')
+                    ->execute([next_id('Saldo'), k_month($k), k_year($k), $row['Saldo'], $row['Loen1'], $row['Loen2'], $nr]);
+            }
+        });
+        out();
     }
 
     default:

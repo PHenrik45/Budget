@@ -1,49 +1,82 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/lib/bootstrap.php';
+require __DIR__ . '/lib/app.php';
+require __DIR__ . '/lib/model.php';
 
-start_session();
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
+require_access();
+start_session();
 
-$error = '';
-$hash = setting('password_hash');
-$setup = $hash === null;
+$page = (int)($_GET['P'] ?? 1);
+if (!in_array($page, [1, 2, 3], true)) $page = 1;
+$hist = (int)($_GET['h'] ?? 0);
+if (!in_array($hist, [0, 4, 8, 12], true)) $hist = 0;
+$visInaktive = !empty($_GET['inaktive']);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) {
-        $error = 'Sessionen er udløbet – prøv igen.';
-    } elseif (($_POST['do'] ?? '') === 'logout') {
-        $_SESSION = [];
-        session_destroy();
-        header('Location: ./');
-        exit;
-    } elseif ($setup) {
-        $pw = (string)($_POST['password'] ?? '');
-        if (mb_strlen($pw) < 8) {
-            $error = 'Adgangskoden skal være mindst 8 tegn.';
-        } elseif ($pw !== (string)($_POST['password2'] ?? '')) {
-            $error = 'De to adgangskoder er ikke ens.';
-        } else {
-            set_setting('password_hash', password_hash($pw, PASSWORD_DEFAULT));
-            session_regenerate_id(true);
-            $_SESSION['auth'] = true;
-            header('Location: ./');
-            exit;
-        }
-    } else {
-        if (password_verify((string)($_POST['password'] ?? ''), $hash)) {
-            session_regenerate_id(true);
-            $_SESSION['auth'] = true;
-            header('Location: ./');
-            exit;
-        }
-        sleep(1);
-        $error = 'Forkert adgangskode.';
-    }
+$k0 = current_k();
+ensure_rows($k0);
+$kFrom = $page === 1 ? $k0 : $k0 - $hist;
+$kTo = $k0 + 11;
+$D = load_data($kFrom, $kTo, $k0, $visInaktive);
+$months = $D['months'];
+
+// ---------------------------------------------------------------- hjælpere til visning
+
+function money(?int $v, bool $blankZero = false): string
+{
+    if ($v === null) return '–';
+    if ($v === 0 && $blankZero) return '';
+    return kr($v);
 }
+
+function cls_neg(?int $v): string
+{
+    return $v !== null && $v < 0 ? ' neg' : '';
+}
+
+/** Celle med et postbeløb. Tryk = afstem. */
+function post_cell(?array $p, int $k, int $k0): string
+{
+    if (!$p) return '<td class="num"></td>';
+    $c = 'num amt' . ($p['a'] ? ' afstemt' : '') . ($k < $k0 ? ' past' : '') . cls_neg($p['b']);
+    $title = $p['a'] ? 'Afstemt – tryk for at fjerne afstemning' : 'Tryk for at afstemme';
+    return '<td class="' . $c . '" data-post="' . $p['id'] . '" title="' . $title . '">' . money($p['b'], !$p['a']) . '</td>';
+}
+
+/** Redigerbart beløb (løn, banksaldo, kontofelter). */
+function edit_cell(string $attrs, ?int $v, string $extra = '', string $tag = 'td'): string
+{
+    return "<$tag class=\"num edit$extra" . cls_neg($v) . "\" $attrs>" . money($v, str_contains($extra, 'soft')) . "</$tag>";
+}
+
+$monthsJs = [];
+for ($k = $k0; $k <= $k0 + 11; $k++) $monthsJs[] = ['k' => $k, 'label' => k_label($k), 'col' => k_col($k)];
+
+// Data til redigeringsvinduerne
+$defsJs = [];
+foreach ($D['defs'] as $d) {
+    $id = (int)$d['ID'];
+    $poster = [];
+    for ($k = $k0; $k <= $k0 + 11; $k++) $poster[$k] = $D['posts'][$id][$k]['b'] ?? null;
+    $defsJs[] = [
+        'id' => $id, 'navn' => $d['Beskrivelse'], 'header' => (bool)$d['Header'], 'aktiv' => (bool)$d['Aktiv'],
+        'def' => array_map(fn($m) => (int)$d[$m], MONTHS), 'poster' => $poster,
+    ];
+}
+$kontiJs = [];
+foreach ($D['konti'] as $kd) {
+    $id = (int)$kd['ID'];
+    $kontiJs[] = [
+        'id' => $id, 'navn' => $kd['Beskrivelse'], 'md' => (int)$kd['MdIndbetaling'], 'aktiv' => (bool)$kd['Aktiv'],
+        'start' => isset($D['kp'][$id][$k0]) ? (int)$D['kp'][$id][$k0]['SaldoFoer'] : 0,
+    ];
+}
+
+$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti'];
 $v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css');
+$q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $page, 'h' => $hist ?: null, 'inaktive' => $visInaktive ? 1 : null], $p), fn($x) => $x !== null));
 ?>
 <!doctype html>
 <html lang="da">
@@ -51,130 +84,247 @@ $v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Budgetstyring</title>
+<title>Budget – <?= h($titles[$page]) ?></title>
 <link rel="stylesheet" href="assets/style.css?v=<?= h($v) ?>">
 </head>
 <body>
-<?php if (!is_logged_in()): ?>
-<main class="login">
-  <form method="post" class="card login-card">
-    <h1>Budgetstyring</h1>
-    <?php if ($setup): ?>
-      <p class="muted">Første gang: opret en adgangskode, der beskytter dit budget.</p>
-    <?php endif; ?>
-    <?php if ($error): ?><p class="alert"><?= h($error) ?></p><?php endif; ?>
-    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
-    <label>Adgangskode
-      <input type="password" name="password" required autofocus autocomplete="<?= $setup ? 'new-password' : 'current-password' ?>">
-    </label>
-    <?php if ($setup): ?>
-    <label>Gentag adgangskode
-      <input type="password" name="password2" required autocomplete="new-password">
-    </label>
-    <?php endif; ?>
-    <button class="btn primary" type="submit"><?= $setup ? 'Opret og log ind' : 'Log ind' ?></button>
-  </form>
-</main>
-<?php else: ?>
 <header class="topbar">
-  <div class="brand">Budgetstyring</div>
-  <nav class="tabs" role="tablist">
-    <button data-tab="overview" class="active">Oversigt</button>
-    <button data-tab="transactions">Posteringer</button>
-    <button data-tab="year">År</button>
-    <button data-tab="categories">Kategorier</button>
+  <nav class="menu">
+    <?php foreach ($titles as $p => $t): ?>
+      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"><?= h($t) ?></a>
+    <?php endforeach; ?>
   </nav>
-  <form method="post" class="logout">
-    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
-    <input type="hidden" name="do" value="logout">
-    <button class="btn ghost" type="submit">Log ud</button>
-  </form>
+  <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
 </header>
 
-<main class="wrap">
-  <div class="monthbar" id="monthbar">
-    <button class="btn ghost icon" id="prevMonth" aria-label="Forrige måned">‹</button>
-    <h2 id="monthLabel"></h2>
-    <button class="btn ghost icon" id="nextMonth" aria-label="Næste måned">›</button>
-    <button class="btn ghost" id="thisMonth">I dag</button>
+<main id="main" data-csrf="<?= h($_SESSION['csrf']) ?>">
+<script type="application/json" id="data"><?= json_encode(['months' => $monthsJs, 'defs' => $defsJs, 'konti' => $kontiJs, 'k0' => $k0], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+
+<?php if ($page === 1):
+    $s0 = $D['saldo'][$k0] ?? ['Loen1' => 0, 'Loen2' => 0, 'Saldo' => 0];
+    $loen = (int)$s0['Loen1'] + (int)$s0['Loen2'];
+    $balance = $loen - $D['budgetPrMd'] - $D['kontiPrMd'];
+    $a0 = $D['afst'][$k0];
+?>
+  <div class="forside">
+    <section class="card">
+      <h2>Overblik</h2>
+      <table class="kv">
+        <tr><th>Løn 1</th><?= edit_cell('data-saldo="Loen1" data-k="' . $k0 . '" data-label="Løn 1"', (int)$s0['Loen1']) ?></tr>
+        <tr><th>Løn 2</th><?= edit_cell('data-saldo="Loen2" data-k="' . $k0 . '" data-label="Løn 2"', (int)$s0['Loen2']) ?></tr>
+        <tr><th>Budget</th><td class="num"><?= kr($D['budgetPrMd']) ?></td></tr>
+        <tr><th>Konti</th><td class="num"><?= kr($D['kontiPrMd']) ?></td></tr>
+        <tr class="sum"><th>Balance</th><td class="num<?= cls_neg($balance) ?>"><?= kr($balance) ?></td></tr>
+      </table>
+      <p class="hint">Budget er gennemsnittet pr. måned for de næste 12 måneder. Konti er den faste månedlige opsparing.</p>
+    </section>
+
+    <section class="card">
+      <h2><?= h(k_label($k0)) ?></h2>
+      <table class="list">
+        <?php
+        // Vis overskrifter og poster med beløb i den aktuelle måned
+        $rows = [];
+        $pendingHeader = null;
+        foreach ($D['defs'] as $d) {
+            if (!$d['Aktiv']) continue;
+            if ($d['Header']) { $pendingHeader = $d; continue; }
+            $p = $D['posts'][(int)$d['ID']][$k0] ?? null;
+            if (!$p || $p['b'] === 0) continue;
+            if ($pendingHeader) { $rows[] = [$pendingHeader, null]; $pendingHeader = null; }
+            $rows[] = [$d, $p];
+        }
+        foreach ($rows as [$d, $p]):
+            if ($d['Header']): ?>
+              <tr class="header"><td colspan="2" class="desc" data-def="<?= (int)$d['ID'] ?>"><?= h($d['Beskrivelse']) ?></td></tr>
+            <?php else: ?>
+              <tr><td class="desc" data-def="<?= (int)$d['ID'] ?>"><?= h($d['Beskrivelse']) ?></td><?= post_cell($p, $k0, $k0) ?></tr>
+            <?php endif;
+        endforeach; ?>
+        <tr class="sum"><td>I alt</td><td class="num"><?= kr($D['sumMonth'][$k0] ?? 0) ?></td></tr>
+        <tr class="gap"><td colspan="2"></td></tr>
+        <tr class="strong"><td>Saldo efter konti</td><td class="num"><?= money($a0['saldoEfterKonti']) ?></td></tr>
+        <tr><td>Aktuel banksaldo</td><?= edit_cell('data-saldo="Saldo" data-k="' . $k0 . '" data-label="Aktuel banksaldo"', $a0['aktuel']) ?></tr>
+        <tr><td>Manglende poster</td><td class="num"><?= kr($a0['manglende']) ?></td></tr>
+        <tr class="sum"><td>Balance</td><td class="num<?= cls_neg($a0['balance']) ?>"><?= money($a0['balance']) ?></td></tr>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Konti</h2>
+      <div class="scroll">
+      <table class="list konti-oversigt">
+        <thead><tr><th>Konto</th><th class="num">Md. betaling</th><th class="num">Indsat</th><th class="num">Forbrug</th><th class="num">Saldo</th></tr></thead>
+        <tbody>
+        <?php foreach ($D['konti'] as $kd): $r = $D['kp'][(int)$kd['ID']][$k0] ?? null; if (!$r) continue; ?>
+          <tr>
+            <td class="desc" data-konto="<?= (int)$kd['ID'] ?>"><?= h($kd['Beskrivelse']) ?></td>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="FastIndsat" data-label="' . h($kd['Beskrivelse']) . ': opsparing ' . h(k_label($k0)) . '"', (int)$r['FastIndsat']) ?>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Indsat" data-label="' . h($kd['Beskrivelse']) . ': indsat ' . h(k_label($k0)) . '"', (int)$r['Indsat']) ?>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Forbrug" data-label="' . h($kd['Beskrivelse']) . ': forbrug ' . h(k_label($k0)) . '"', (int)$r['Forbrug']) ?>
+            <td class="num<?= cls_neg($r['efter']) ?>"><?= kr($r['efter']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      </div>
+    </section>
   </div>
 
-  <section data-panel="overview">
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h3>Udgifter <span class="muted small unit">(kr.)</span></h3><span class="muted small">Klik på et budget for at ændre det for denne måned</span></div>
-        <table class="tbl" id="expenseTable"></table>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Indtægter <span class="muted small unit">(kr.)</span></h3></div>
-        <table class="tbl" id="incomeTable"></table>
-        <div class="card-head" style="margin-top:1.5rem"><h3>Fordeling af udgifter</h3></div>
-        <div id="donut"></div>
-      </div>
+<?php else: ?>
+  <div class="toolbar">
+    <?php if ($page === 2): ?>
+      <button class="btn primary" data-ny-post>Opret ny post</button>
+    <?php else: ?>
+      <button class="btn primary" data-ny-konto>Opret ny konto</button>
+    <?php endif; ?>
+    <div class="seg" role="group" aria-label="Vis tidligere måneder">
+      <span class="seg-label">Tidligere måneder:</span>
+      <?php foreach ([0, 4, 8, 12] as $hh): ?>
+        <a href="<?= h($q(['h' => $hh ?: null])) ?>" class="<?= $hh === $hist ? 'active' : '' ?>"><?= $hh ?: 'Ingen' ?></a>
+      <?php endforeach; ?>
     </div>
-  </section>
-
-  <section data-panel="transactions" hidden>
-    <div class="card">
-      <h3 id="txFormTitle">Ny postering</h3>
-      <form id="txForm" class="txform">
-        <input type="hidden" name="id">
-        <label>Dato<input type="date" name="date" required></label>
-        <label>Kategori<select name="category_id" required></select></label>
-        <label>Beløb (kr.)<input type="text" name="amount" inputmode="decimal" placeholder="0,00" required></label>
-        <label class="grow">Note<input type="text" name="note" maxlength="200" placeholder="Valgfri"></label>
-        <div class="actions">
-          <button class="btn primary" type="submit">Gem</button>
-          <button class="btn ghost" type="button" id="txCancel" hidden>Annullér</button>
-        </div>
-      </form>
-    </div>
-    <div class="card">
-      <div class="card-head">
-        <h3>Posteringer i måneden</h3>
-        <input type="search" id="txSearch" placeholder="Søg…">
-      </div>
-      <table class="tbl" id="txTable"></table>
-    </div>
-  </section>
-
-  <section data-panel="year" hidden>
-    <div class="card">
-      <div class="card-head">
-        <h3><span id="yearTitle"></span> <span class="muted small unit">(kr.)</span></h3>
-        <a class="btn ghost" id="exportLink" href="#">Eksportér posteringer (CSV)</a>
-      </div>
-      <div id="yearChart"></div>
-      <div class="scroll"><table class="tbl" id="yearTable"></table></div>
-    </div>
-  </section>
-
-  <section data-panel="categories" hidden>
-    <div class="card">
-      <h3>Kategorier og standardbudget pr. måned</h3>
-      <p class="muted small">Standardbudgettet bruges for alle måneder, medmindre du har ændret budgettet for en bestemt måned under Oversigt.</p>
-      <table class="tbl" id="catTable"></table>
-      <form id="catForm" class="txform">
-        <label class="grow">Ny kategori<input type="text" name="name" maxlength="60" required></label>
-        <label>Type<select name="type"><option value="expense">Udgift</option><option value="income">Indtægt</option></select></label>
-        <label>Standardbudget (kr.)<input type="text" name="default_amount" inputmode="decimal" value="0"></label>
-        <div class="actions"><button class="btn primary" type="submit">Tilføj</button></div>
-      </form>
-    </div>
-    <div class="card">
-      <h3>Skift adgangskode</h3>
-      <form id="pwForm" class="txform">
-        <label>Nuværende<input type="password" name="old" required autocomplete="current-password"></label>
-        <label>Ny (min. 8 tegn)<input type="password" name="new" required minlength="8" autocomplete="new-password"></label>
-        <div class="actions"><button class="btn" type="submit">Skift</button></div>
-      </form>
-    </div>
-  </section>
-</main>
-<div id="toast" role="status" aria-live="polite"></div>
-<script>window.CSRF = <?= json_encode($_SESSION['csrf']) ?>;</script>
-<script src="assets/app.js?v=<?= h($v) ?>"></script>
+    <label class="check"><input type="checkbox" data-inaktive <?= $visInaktive ? 'checked' : '' ?>> Vis inaktive</label>
+  </div>
 <?php endif; ?>
+
+<?php if ($page === 2): ?>
+  <p class="hint">Tryk på et beløb for at afstemme det. Tryk på en beskrivelse for at ændre beløbene.</p>
+  <div class="scroll">
+  <table class="grid">
+    <thead>
+      <tr><th class="sticky">Beskrivelse</th><th class="num prmd">pr. md.</th>
+        <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $k0 ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
+        <th class="num total">Total</th></tr>
+    </thead>
+    <tbody>
+    <?php foreach ($D['defs'] as $d): $id = (int)$d['ID']; ?>
+      <?php if ($d['Header']): ?>
+        <tr class="header<?= $d['Aktiv'] ? '' : ' inaktiv' ?>"><td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td><td colspan="<?= count($months) + 2 ?>"></td></tr>
+      <?php else: ?>
+        <tr class="<?= $d['Aktiv'] ? '' : 'inaktiv' ?>">
+          <td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td>
+          <td class="num prmd<?= cls_neg($D['prMd'][$id] ?? 0) ?>"><?= money($D['prMd'][$id] ?? 0) ?></td>
+          <?php foreach ($months as $k) echo post_cell($D['posts'][$id][$k] ?? null, $k, $k0); ?>
+          <td class="num total<?= cls_neg($D['tot12'][$id] ?? 0) ?>"><?= money($D['tot12'][$id] ?? 0) ?></td>
+        </tr>
+      <?php endif; ?>
+    <?php endforeach; ?>
+      <tr class="sum">
+        <td class="sticky">I alt</td><td class="num prmd"><?= kr($D['budgetPrMd']) ?></td>
+        <?php foreach ($months as $k): ?><td class="num"><?= isset($D['sumMonth'][$k]) ? kr($D['sumMonth'][$k]) : '' ?></td><?php endforeach; ?>
+        <td class="num total"><?= kr($D['total']) ?></td>
+      </tr>
+
+      <tr class="section"><td class="sticky">Konti</td><td></td><?php foreach ($months as $k): ?><td class="num"><?= h(k_label($k)) ?></td><?php endforeach; ?><td></td></tr>
+      <?php foreach ($D['konti'] as $kd): if (!$kd['Aktiv']) continue; ?>
+        <tr><td class="sticky desc" data-konto="<?= (int)$kd['ID'] ?>"><?= h($kd['Beskrivelse']) ?></td><td></td>
+          <?php foreach ($months as $k): $r = $D['kp'][(int)$kd['ID']][$k] ?? null; ?>
+            <td class="num<?= cls_neg($r['efter'] ?? 0) ?>"><?= $r ? kr($r['efter']) : '' ?></td>
+          <?php endforeach; ?><td></td></tr>
+      <?php endforeach; ?>
+
+      <tr class="section"><td class="sticky">Afstemning</td><td></td><?php foreach ($months as $k): ?><td class="num"><?= h(k_label($k)) ?></td><?php endforeach; ?><td></td></tr>
+      <?php
+      $afRows = [
+          ['Saldo før konti', 'saldoFoerKonti', ''],
+          ['Konti total', 'kontiTotal', ''],
+          ['Saldo efter konti', 'saldoEfterKonti', 'strong'],
+          ['Manglende poster', 'manglende', ''],
+      ];
+      foreach ($afRows as [$label, $key, $cls]): ?>
+        <tr class="<?= $cls ?>"><td class="sticky"><?= h($label) ?></td><td></td>
+          <?php foreach ($months as $k): $val = $D['afst'][$k][$key]; $tom = $D['afst'][$k]['saldoEfterKonti'] === null && !$val; ?><td class="num<?= cls_neg($val) ?>"><?= $tom ? '' : money($val) ?></td><?php endforeach; ?><td></td></tr>
+      <?php endforeach; ?>
+        <tr><td class="sticky">Aktuel banksaldo</td><td></td>
+          <?php foreach ($months as $k): ?><?= edit_cell('data-saldo="Saldo" data-k="' . $k . '" data-label="Aktuel banksaldo ' . h(k_label($k)) . '"', $D['afst'][$k]['aktuel'], ' soft') ?><?php endforeach; ?><td></td></tr>
+        <tr class="sum"><td class="sticky">Balance</td><td></td>
+          <?php foreach ($months as $k): $val = $D['afst'][$k]['balance']; ?><td class="num<?= cls_neg($val) ?>"><?= $val === null ? '' : kr($val) ?></td><?php endforeach; ?><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+<?php if ($page === 3): ?>
+  <p class="hint">Tryk på Opsparing, Indsat eller Forbrug for at ændre beløbet. Tryk på kontoens navn for at ændre navn og månedlig indbetaling.</p>
+  <?php foreach ($D['konti'] as $kd): $id = (int)$kd['ID']; $first = $D['kp'][$id][$months[0]] ?? null; ?>
+    <section class="card konto<?= $kd['Aktiv'] ? '' : ' inaktiv' ?>">
+      <div class="scroll">
+      <table class="grid">
+        <thead><tr>
+          <th class="sticky desc konto-navn" data-konto="<?= $id ?>"><?= h($kd['Beskrivelse']) ?></th><th class="num"></th>
+          <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $k0 ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
+        </tr></thead>
+        <tbody>
+          <?php foreach ([['Opsparing', 'FastIndsat'], ['Indsat', 'Indsat'], ['Forbrug', 'Forbrug']] as [$label, $felt]): ?>
+            <tr><td class="sticky"><?= $label ?></td>
+              <?php if ($felt === 'FastIndsat'): ?><td class="num edit-def desc" data-konto="<?= $id ?>"><?= kr((int)$kd['MdIndbetaling']) ?></td><?php else: ?><td></td><?php endif; ?>
+              <?php foreach ($months as $k): $r = $D['kp'][$id][$k] ?? null; ?>
+                <?= $r ? edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="' . $felt . '" data-label="' . h($kd['Beskrivelse']) . ': ' . strtolower($label) . ' ' . h(k_label($k)) . '"', (int)$r[$felt], $k < $k0 ? ' past' : '') : '<td></td>' ?>
+              <?php endforeach; ?>
+            </tr>
+          <?php endforeach; ?>
+          <tr class="sum"><td class="sticky">Herefter saldo</td>
+            <td class="num<?= cls_neg($first ? (int)$first['SaldoFoer'] : 0) ?>" title="Saldo før <?= h(k_label($months[0])) ?>"><?= $first ? kr((int)$first['SaldoFoer']) : '' ?></td>
+            <?php foreach ($months as $k): $r = $D['kp'][$id][$k] ?? null; ?><td class="num<?= cls_neg($r['efter'] ?? 0) ?>"><?= $r ? kr($r['efter']) : '' ?></td><?php endforeach; ?>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+  <?php endforeach; ?>
+<?php endif; ?>
+</main>
+
+<!-- Ret et enkelt beløb -->
+<dialog id="dlgAmount">
+  <form method="dialog" class="dlg">
+    <h3 data-title></h3>
+    <label>Beløb (kr.)<input name="beloeb" inputmode="decimal" autocomplete="off" required></label>
+    <p class="err" hidden></p>
+    <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
+  </form>
+</dialog>
+
+<!-- Ret / opret budgetpost -->
+<dialog id="dlgPost" class="wide">
+  <form method="dialog" class="dlg">
+    <h3 data-title>Ret post</h3>
+    <div class="row">
+      <label class="grow">Beskrivelse<input name="beskrivelse" maxlength="50" required></label>
+      <label class="check"><input type="checkbox" name="aktiv"> Aktiv</label>
+    </div>
+    <div class="row only-new">
+      <label>Type<select name="type"><option value="post">Post</option><option value="header">Overskrift</option></select></label>
+      <label class="grow">Placér efter<select name="efter"></select></label>
+    </div>
+    <div class="only-post">
+      <h4>Standardbeløb (Def) <span class="muted">– bruges når nye måneder oprettes</span></h4>
+      <div class="months" data-def></div>
+      <h4>De næste 12 måneder</h4>
+      <div class="months" data-poster></div>
+      <p class="hint">Når du ændrer et standardbeløb, rettes den tilsvarende kommende måned med, hvis den havde samme beløb.</p>
+    </div>
+    <p class="err" hidden></p>
+    <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
+  </form>
+</dialog>
+
+<!-- Ret / opret konto -->
+<dialog id="dlgKonto">
+  <form method="dialog" class="dlg">
+    <h3 data-title>Ret konto</h3>
+    <label>Navn<input name="beskrivelse" maxlength="50" required></label>
+    <label>Månedlig indbetaling (kr.)<input name="md" inputmode="decimal" autocomplete="off"></label>
+    <label class="check only-edit"><input type="checkbox" name="opdater_fremtid" checked> Ret også opsparingen i <?= h(k_label($k0)) ?> og frem</label>
+    <label>Saldo før <?= h(k_label($k0)) ?> (kr.)<input name="startsaldo" inputmode="decimal" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" name="aktiv"> Aktiv</label>
+    <p class="err" hidden></p>
+    <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="assets/app.js?v=<?= h($v) ?>"></script>
 </body>
 </html>

@@ -1,0 +1,33 @@
+<?php
+// Eksempel. Den rigtige config.php ligger kun på serveren og må ikke lægges i git.
+// Siden leder efter config.php i sin egen mappe og op til tre mapper længere oppe.
+return [
+    'db' => [
+        'host'     => '127.0.0.1',
+        'user'     => 'brugernavn',
+        'password' => 'adgangskode',
+        'database' => 'databasenavn',
+        'charset'  => 'utf8mb4',
+    ],
+
+    'mail' => [
+        'aktiv' => true,
+        'til'   => 'info@example.dk',
+        'fra'   => 'budget@example.dk',
+        'emne'  => 'Budget',
+    ],
+
+    // Synonym (bruges i koden) => faktisk tabelnavn i databasen
+    'tables' => [
+        'IP'          => 'testIP',
+        'Def'         => 'testDef',
+        'Poster'      => 'testPoster',
+        'Saldo'       => 'testSaldo',
+        'KontoDef'    => 'testKontoDef',
+        'KontoPoster' => 'testKontoPoster',
+    ],
+
+    // Valgfrit:
+    // 'budgetnr'   => 1,      // hvilket budget (BudgetNr) der vises. Standard: det laveste i Def.
+    // 'ip_kontrol' => false,  // slå IP-kontrollen fra
+];
