@@ -248,7 +248,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   <?php foreach ($D['konti'] as $kd): $id = (int)$kd['ID']; $first = $D['kp'][$id][$months[0]] ?? null; ?>
     <section class="card konto<?= $kd['Aktiv'] ? '' : ' inaktiv' ?>">
       <div class="scroll">
-      <table class="grid">
+      <table class="grid fast" style="width: calc(var(--col-navn) + <?= count($months) + 1 ?> * var(--col))">
         <thead><tr>
           <th class="sticky desc konto-navn" data-konto="<?= $id ?>"><?= h($kd['Beskrivelse']) ?></th><th class="num"></th>
           <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $k0 ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>

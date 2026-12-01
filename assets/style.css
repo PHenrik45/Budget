@@ -135,3 +135,10 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
   .forside .list { min-width: 0; width: 100%; }
   .forside .card { width: 100%; }
 }
+
+/* Kontotabellerne har faste kolonnebredder, så de altid er lige lange */
+:root { --col-navn: 10.5rem; --col: 5.8rem; }
+.grid.fast { table-layout: fixed; }
+.grid.fast th, .grid.fast td { width: var(--col); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grid.fast th.sticky, .grid.fast td.sticky { width: var(--col-navn); }
+@media (max-width: 600px) { :root { --col-navn: 8.5rem; } }
