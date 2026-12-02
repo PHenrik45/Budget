@@ -10,14 +10,16 @@ require_access();
 start_session();
 
 $page = (int)($_GET['P'] ?? 1);
-if (!in_array($page, [1, 2, 3], true)) $page = 1;
+if (!in_array($page, [1, 2, 3, 4], true)) $page = 1;
+$tilbage = (int)($_GET['t'] ?? 12);   // Trends: antal måneder tilbage
+if (!in_array($tilbage, [12, 24], true)) $tilbage = 12;
 $hist = (int)($_GET['h'] ?? 0);
 if (!in_array($hist, [0, 4, 8, 12], true)) $hist = 0;
 $visInaktive = !empty($_GET['inaktive']);
 
 $k0 = current_k();
 ensure_rows($k0);
-$kFrom = $page === 1 ? $k0 : $k0 - $hist;
+$kFrom = match ($page) { 1 => $k0, 4 => $k0 - $tilbage, default => $k0 - $hist };
 $kTo = $k0 + 11;
 $D = load_data($kFrom, $kTo, $k0, $visInaktive);
 $months = $D['months'];
@@ -72,8 +74,8 @@ foreach ($D['konti'] as $kd) {
     ];
 }
 
-$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti'];
-$v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css');
+$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends'];
+$v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css') . (string)@filemtime(__DIR__ . '/assets/trends.js');
 $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $page, 'h' => $hist ?: null, 'inaktive' => $visInaktive ? 1 : null], $p), fn($x) => $x !== null));
 ?>
 <!doctype html>
@@ -169,7 +171,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     </section>
   </div>
 
-<?php else: ?>
+<?php elseif ($page !== 4): ?>
   <div class="toolbar">
     <?php if ($page === 2): ?>
       <button class="btn primary" data-ny-post>Opret ny post</button>
@@ -278,6 +280,44 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     </section>
   <?php endforeach; ?>
 <?php endif; ?>
+<?php if ($page === 4):
+    // Kurvedata: én værdi pr. måned (null = ingen data). Fremskrivning ud over 12 måneder sker i trends.js.
+    $serier = [
+        ['id' => 'balance', 'navn' => 'Balance', 'note' => 'Aktuel banksaldo − saldo efter konti − manglende poster (kun måneder med indtastet banksaldo)',
+         'v' => array_map(fn($k) => $D['afst'][$k]['balance'], $months)],
+        ['id' => 'sfk', 'navn' => 'Saldo før konti', 'note' => 'Det frie beløb på kontoen; laveste måned i de kommende 12 er 500 kr.',
+         'v' => array_map(fn($k) => $D['afst'][$k]['saldoFoerKonti'], $months)],
+        ['id' => 'sek', 'navn' => 'Saldo efter konti', 'note' => 'Den samlede saldo, der skal stå på kontoen',
+         'v' => array_map(fn($k) => $D['afst'][$k]['saldoEfterKonti'], $months)],
+    ];
+    foreach ($D['konti'] as $kd) {
+        if (!$kd['Aktiv']) continue;
+        $id = (int)$kd['ID'];
+        $serier[] = ['id' => 'k' . $id, 'navn' => $kd['Beskrivelse'], 'note' => 'Konto: saldo efter måneden',
+            'v' => array_map(fn($k) => isset($D['kp'][$id][$k]) ? $D['kp'][$id][$k]['efter'] : null, $months)];
+    }
+    $trend = ['k0' => $k0, 'months' => array_map(fn($k) => ['k' => $k, 'label' => k_label($k)], $months), 'serier' => $serier];
+?>
+  <div class="toolbar trend-controls">
+    <div class="seg" role="group" aria-label="Måneder tilbage">
+      <span class="seg-label">Tilbage:</span>
+      <?php foreach ([12, 24] as $tt): ?><a href="?P=4&amp;t=<?= $tt ?>" data-keep class="<?= $tt === $tilbage ? 'active' : '' ?>"><?= $tt ?> md</a><?php endforeach; ?>
+    </div>
+    <div class="seg" role="group" aria-label="Måneder frem">
+      <span class="seg-label">Frem:</span>
+      <?php foreach ([12, 24, 36, 60] as $ff): ?><button type="button" data-frem="<?= $ff ?>"><?= $ff ?> md</button><?php endforeach; ?>
+    </div>
+    <label class="check basis">Tilvækst ud over 12 md. baseret på
+      <select data-basis>
+        <option value="frem">de kommende 12 måneder</option>
+        <option value="begge">±12 måneder fra nu</option>
+      </select>
+    </label>
+  </div>
+  <p class="hint">Fuld linje: registrerede og budgetterede tal. Stiplet linje: fremskrivning med den gennemsnitlige tilvækst pr. måned (lineær tendens). Den lodrette streg er den aktuelle måned.</p>
+  <script type="application/json" id="trenddata"><?= json_encode($trend, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <div class="charts" id="charts"></div>
+<?php endif; ?>
 </main>
 
 <!-- Ret et enkelt beløb -->
@@ -342,5 +382,6 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <div id="toast" role="status" aria-live="polite"></div>
 <footer class="ipinfo">Din IP-adresse: <?= h(client_ip()) ?></footer>
 <script src="assets/app.js?v=<?= h($v) ?>"></script>
+<?php if ($page === 4): ?><script src="assets/trends.js?v=<?= h($v) ?>"></script><?php endif; ?>
 </body>
 </html>
