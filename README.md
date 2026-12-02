@@ -22,7 +22,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti** og
   *Saldo efter konti* er dermed den saldo, der skal stå på kontoen. Balance = aktuel banksaldo − saldo efter konti − manglende poster.
 
 ## Trends
-Én graf pr. kurve: Balance, Saldo før konti, Saldo efter konti og hver aktiv konto. Hver graf har sin egen y-akse.
+Én graf pr. kurve: Saldo efter konti og hver aktiv konto. Hver graf har sin egen y-akse.
 - Standard er 12 måneder tilbage og 12 frem (kan vælges: 12/24 tilbage, 12/24/36/60 frem).
 - Ud over de 12 budgetterede måneder fremskrives kurven lineært (mindste kvadraters metode) med tilvæksten
   beregnet enten over **de kommende 12 måneder** eller over **±12 måneder fra nu**.
