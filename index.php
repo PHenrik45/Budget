@@ -214,6 +214,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <td class="num total"><?= kr($D['total']) ?></td>
       </tr>
 
+      <?php $spacer = '<tr class="spacer"><td class="sticky"></td><td colspan="' . (count($months) + 2) . '"></td></tr>'; ?>
+      <?= $spacer ?>
       <tr class="section"><td class="sticky">Konti</td><td></td><?php foreach ($months as $k): ?><td class="num"><?= h(k_label($k)) ?></td><?php endforeach; ?><td></td></tr>
       <?php foreach ($D['konti'] as $kd): if (!$kd['Aktiv']) continue; ?>
         <tr><td class="sticky desc" data-konto="<?= (int)$kd['ID'] ?>"><?= h($kd['Beskrivelse']) ?></td><td></td>
@@ -222,20 +224,21 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
           <?php endforeach; ?><td></td></tr>
       <?php endforeach; ?>
 
+      <?= $spacer ?>
       <tr class="section"><td class="sticky">Afstemning</td><td></td><?php foreach ($months as $k): ?><td class="num"><?= h(k_label($k)) ?></td><?php endforeach; ?><td></td></tr>
       <?php
-      $afRows = [
-          ['Saldo før konti', 'saldoFoerKonti', ''],
-          ['Konti total', 'kontiTotal', ''],
-          ['Saldo efter konti', 'saldoEfterKonti', 'strong'],
-          ['Manglende poster', 'manglende', ''],
-      ];
-      foreach ($afRows as [$label, $key, $cls]): ?>
+      $afRow = function (string $label, string $key, string $cls = '') use ($months, $D) { ?>
         <tr class="<?= $cls ?>"><td class="sticky"><?= h($label) ?></td><td></td>
           <?php foreach ($months as $k): $val = $D['afst'][$k][$key]; $tom = $D['afst'][$k]['saldoEfterKonti'] === null && !$val; ?><td class="num<?= cls_neg($val) ?>"><?= $tom ? '' : money($val) ?></td><?php endforeach; ?><td></td></tr>
-      <?php endforeach; ?>
+      <?php };
+      $afRow('Saldo før konti', 'saldoFoerKonti');
+      $afRow('Konti total', 'kontiTotal');
+      $afRow('Saldo efter konti', 'saldoEfterKonti', 'strong');
+      ?>
+      <?= $spacer ?>
         <tr><td class="sticky">Aktuel banksaldo</td><td></td>
           <?php foreach ($months as $k): ?><?= edit_cell('data-saldo="Saldo" data-k="' . $k . '" data-label="Aktuel banksaldo ' . h(k_label($k)) . '"', $D['afst'][$k]['aktuel'], ' soft') ?><?php endforeach; ?><td></td></tr>
+      <?php $afRow('Manglende poster', 'manglende'); ?>
         <tr class="sum"><td class="sticky">Balance</td><td></td>
           <?php foreach ($months as $k): $val = $D['afst'][$k]['balance']; ?><td class="num<?= cls_neg($val) ?>"><?= $val === null ? '' : kr($val) ?></td><?php endforeach; ?><td></td></tr>
     </tbody>
