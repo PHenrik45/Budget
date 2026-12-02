@@ -30,4 +30,5 @@ return [
     // Valgfrit:
     // 'budgetnr'   => 1,      // hvilket budget (BudgetNr) der vises. Standard: det laveste i Def.
     // 'ip_kontrol' => false,  // slå IP-kontrollen fra
+    // 'minimum_saldo' => 500, // laveste 'Saldo før konti' i de 12 måneder
 ];
