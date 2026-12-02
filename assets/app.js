@@ -28,6 +28,8 @@
   // Henter siden igen og udskifter indholdet, så scroll-positionen bevares
   async function refresh() {
     const scrollers = [...main.querySelectorAll('.scroll')].map(s => s.scrollLeft);
+    // Søgefelter og filtre (data-persist) beholder deres værdi, når indholdet hentes igen
+    const kept = Object.fromEntries([...main.querySelectorAll('[data-persist]')].map(e => [e.dataset.persist, e.type === 'checkbox' ? e.checked : e.value]));
     const res = await fetch(location.href, { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok) { location.reload(); return; }
     const html = await res.text();
@@ -38,6 +40,11 @@
     main.dataset.csrf = fresh.dataset.csrf;
     data = JSON.parse($('#data').textContent);
     main.querySelectorAll('.scroll').forEach((s, i) => (s.scrollLeft = scrollers[i] || 0));
+    main.querySelectorAll('[data-persist]').forEach(e => {
+      if (!(e.dataset.persist in kept)) return;
+      if (e.type === 'checkbox') e.checked = kept[e.dataset.persist]; else e.value = kept[e.dataset.persist];
+    });
+    applyPrepFilter();
   }
 
   async function run(action, body, okMsg) {
@@ -63,8 +70,8 @@
       const btn = form.querySelector('.btn.primary');
       btn.disabled = true;
       try {
-        await onSubmit(form);
-        dlg.close();
+        // onSubmit kan returnere false for at holde dialogen åben (fx hvis sletning fortrydes)
+        if (await onSubmit(form, ev.submitter ? ev.submitter.value : 'ok') !== false) dlg.close();
       } catch (e) {
         err.textContent = e.message;
         err.hidden = false;
@@ -216,11 +223,68 @@
     });
   }
 
+  // ---------------------------------------------------------------- prep (varer)
+  function prepData() {
+    const el = $('#prepdata');
+    return el ? JSON.parse(el.textContent) : { varer: [], kategorier: [] };
+  }
+
+  // Søgning, kategori og "vis inaktive" filtrerer rækkerne i listen
+  function applyPrepFilter() {
+    const table = main.querySelector('table.prep');
+    if (!table) return;
+    const q = (main.querySelector('[data-persist="prep-sog"]').value || '').trim().toLowerCase();
+    const kat = main.querySelector('[data-persist="prep-kat"]').value;
+    const alle = main.querySelector('[data-persist="prep-alle"]').checked;
+    let shown = 0;
+    table.querySelectorAll('tr.prep-row').forEach(tr => {
+      const ok = (alle || tr.dataset.aktiv === '1') && (!kat || tr.dataset.kat === kat) && (!q || tr.dataset.sog.includes(q));
+      tr.hidden = !ok;
+      if (ok) shown++;
+    });
+    table.querySelector('tr.prep-empty').hidden = shown > 0;
+  }
+
+  function openPrep(id) {
+    const dlg = $('#dlgPrep');
+    const form = dlg.querySelector('form');
+    const { varer, kategorier } = prepData();
+    const isNew = !id;
+    const filterKat = main.querySelector('[data-persist="prep-kat"]')?.value || '';
+    const v = isNew ? { id: 0, kategori: filterKat || kategorier[0] || '', vare: '', antal: 1, udloeb: '', aktiv: true } : varer.find(x => x.id === id);
+    if (!v) return;
+    dlg.querySelector('[data-title]').textContent = isNew ? 'Tilføj vare' : 'Ret vare';
+    form.kategori.innerHTML = kategorier.map(k => `<option>${esc(k)}</option>`).join('') + '<option value="__ny">+ Ny kategori…</option>';
+    form.kategori.value = kategorier.includes(v.kategori) ? v.kategori : '__ny';
+    form.nykategori.value = kategorier.includes(v.kategori) ? '' : v.kategori;
+    const nyBox = dlg.querySelector('.ny-kat');
+    const setKat = () => { nyBox.hidden = form.kategori.value !== '__ny'; form.nykategori.required = !nyBox.hidden; };
+    form.kategori.onchange = () => { setKat(); if (!nyBox.hidden) form.nykategori.focus(); };
+    setKat();
+    form.vare.value = v.vare;
+    form.antal.value = v.antal;
+    form.udloeb.value = v.udloeb || '';
+    form.aktiv.checked = v.aktiv;
+    dlg.querySelectorAll('.only-edit').forEach(e => (e.hidden = isNew));
+    openDialog(dlg, async (f, knap) => {
+      if (knap === 'slet') {
+        if (!confirm(`Slet "${v.vare}"?`)) return false;
+        await save('prep_slet', { id: v.id }, 'Varen er slettet');
+        return;
+      }
+      const kategori = f.kategori.value === '__ny' ? f.nykategori.value.trim() : f.kategori.value;
+      await save('prep_gem', { id: v.id, kategori, vare: f.vare.value, antal: f.antal.value, udloeb: f.udloeb.value, aktiv: f.aktiv.checked },
+        isNew ? 'Varen er tilføjet' : 'Varen er gemt');
+    });
+    form.vare.focus();
+    form.vare.select();
+  }
+
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------------------------------------------------------------- klik
   document.addEventListener('click', async ev => {
-    const el = ev.target.closest('[data-post], [data-def], [data-konto], [data-saldo], [data-kp], [data-ny-post], [data-ny-konto]');
+    const el = ev.target.closest('[data-post], [data-def], [data-konto], [data-saldo], [data-kp], [data-ny-post], [data-ny-konto], [data-prep], [data-ny-prep]');
     if (!el || !main.contains(el) && !el.closest('.toolbar')) return;
 
     if (el.dataset.post) {
@@ -242,8 +306,15 @@
       openPost(0);
     } else if ('nyKonto' in el.dataset) {
       openKonto(0);
+    } else if (el.dataset.prep) {
+      openPrep(+el.dataset.prep);
+    } else if ('nyPrep' in el.dataset) {
+      openPrep(0);
     }
   });
+
+  document.addEventListener('input', ev => { if (ev.target.matches('[data-prep-filter]')) applyPrepFilter(); });
+  applyPrepFilter();
 
   document.addEventListener('change', ev => {
     if (ev.target.matches('[data-inaktive]')) {
