@@ -90,8 +90,16 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <body>
 <header class="topbar">
   <nav class="menu">
-    <?php foreach ($titles as $p => $t): ?>
-      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"><?= h($t) ?></a>
+    <?php
+    // Antal aktive varer, der udløber inden for en måned (inkl. allerede udløbne), vises ved Prep i menuen
+    $prepAntal = 0;
+    if (has_table('Prep')) {
+        $st = db()->prepare('SELECT COUNT(*) FROM ' . t('Prep') . ' WHERE Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
+        $st->execute([(new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen')))->modify('+1 month')->format('Y-m-d')]);
+        $prepAntal = (int)$st->fetchColumn();
+    }
+    foreach ($titles as $p => $t): ?>
+      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $p === 5 && $prepAntal ? ' title="' . $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for en måned"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge"><?= $prepAntal ?></span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>

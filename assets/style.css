@@ -197,3 +197,4 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .btn.danger { color: #b00000; border-color: #e3b4b4; }
 .btn.danger:hover { border-color: #b00000; }
 .actions .spacer { flex: 1; }
+.menu-badge { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin-left: .15em; border-radius: 99px; background: #f5b400; color: #111; font-size: .8em; line-height: 1.4; text-align: center; vertical-align: 1px; }
