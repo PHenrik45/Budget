@@ -68,13 +68,14 @@ tr.inaktiv td { opacity: .5; }
 .grid .sticky { position: sticky; left: 0; z-index: 2; background: var(--navy); min-width: 10.5rem; }
 .grid th.sticky { z-index: 3; }
 .grid td.prmd, .grid td.total { font-weight: 400; }
-.grid tr.section td { font-weight: 700; padding-top: 1.1rem; }
+.grid tr.section td { font-weight: 700; }
+.grid tr.spacer td, .grid tr.spacer td.sticky { background: #fff; height: 1.1rem; padding: 0; }
 .grid tr.sum td { border-top: 0; }
 
 /* ---- konti-siden */
 .konto { padding: .4rem 0 .6rem; width: fit-content; max-width: 100%; }
 .grid td.num, .grid th.num { min-width: 4.7rem; }
-.konto .grid th.konto-navn { background: var(--cell); color: var(--cell-text); text-align: right; font-size: 1.05rem; }
+.konto .grid th.konto-navn { background: var(--cell); color: var(--cell-text); text-align: right; }
 .konto.inaktiv { opacity: .55; }
 .konto + .konto { margin-top: 0; }
 .konti-sider { background: var(--navy); }
@@ -137,8 +138,8 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 }
 
 /* Kontotabellerne har faste kolonnebredder, så de altid er lige lange */
-:root { --col-navn: 10.5rem; --col: 5.8rem; }
+:root { --col-navn: 10.5rem; --col: 4.75rem; }   /* plads til fx -999.999 */
 .grid.fast { table-layout: fixed; }
-.grid.fast th, .grid.fast td { width: var(--col); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grid.fast th, .grid.fast td { width: var(--col); min-width: 0; padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; }
 .grid.fast th.sticky, .grid.fast td.sticky { width: var(--col-navn); }
 @media (max-width: 600px) { :root { --col-navn: 8.5rem; } }
