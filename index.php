@@ -283,10 +283,6 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <?php if ($page === 4):
     // Kurvedata: én værdi pr. måned (null = ingen data). Fremskrivning ud over 12 måneder sker i trends.js.
     $serier = [
-        ['id' => 'balance', 'navn' => 'Balance', 'note' => 'Aktuel banksaldo − saldo efter konti − manglende poster (kun måneder med indtastet banksaldo)',
-         'v' => array_map(fn($k) => $D['afst'][$k]['balance'], $months)],
-        ['id' => 'sfk', 'navn' => 'Saldo før konti', 'note' => 'Det frie beløb på kontoen; laveste måned i de kommende 12 er 500 kr.',
-         'v' => array_map(fn($k) => $D['afst'][$k]['saldoFoerKonti'], $months)],
         ['id' => 'sek', 'navn' => 'Saldo efter konti', 'note' => 'Den samlede saldo, der skal stå på kontoen',
          'v' => array_map(fn($k) => $D['afst'][$k]['saldoEfterKonti'], $months)],
     ];
