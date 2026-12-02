@@ -125,10 +125,19 @@
     dlg.querySelectorAll('.only-new').forEach(e => (e.hidden = !isNew));
     form.type.value = d.header ? 'header' : 'post';
 
-    if (isNew) {
-      form.efter.innerHTML = data.defs.map(x => `<option value="${x.id}">${x.header ? '▸ ' : ' '}${esc(x.navn)}</option>`).join('');
-      if (data.defs.length) form.efter.value = data.defs[data.defs.length - 1].id;
-    }
+    // Placering: "Øverst" eller efter en anden række. En overskrift flyttes med sine poster,
+    // så den og dens poster kan ikke vælges som placering.
+    const defs = data.defs;
+    const pos = defs.findIndex(x => x.id === d.id);
+    let blockEnd = pos + 1;
+    if (!isNew && d.header) while (blockEnd < defs.length && !defs[blockEnd].header) blockEnd++;
+    const blockIds = isNew ? [] : defs.slice(pos, blockEnd).map(x => x.id);
+    form.efter.innerHTML = '<option value="top">Øverst</option>' + defs.filter(x => !blockIds.includes(x.id))
+      .map(x => `<option value="${x.id}">Efter ${x.header ? '▸ ' : '\u2003'}${esc(x.navn)}</option>`).join('');
+    const defaultEfter = isNew
+      ? (defs.length ? String(defs[defs.length - 1].id) : 'top')
+      : (pos > 0 ? String(defs[pos - 1].id) : 'top');
+    form.efter.value = defaultEfter;
     const setType = () => dlg.querySelectorAll('.only-post').forEach(e => (e.hidden = form.type.value === 'header'));
     form.type.onchange = setType;
     setType();
@@ -179,7 +188,7 @@
         id: d.id, beskrivelse: f.beskrivelse.value, aktiv: f.aktiv.checked, header: isNew ? header : d.header,
         def: inputs.map(i => i.value),
       };
-      if (isNew) body.efter = +f.efter.value || 0;
+      if (isNew || f.efter.value !== defaultEfter) body.efter = f.efter.value === 'top' ? 'top' : +f.efter.value;
       await save('post_gem', body, isNew ? 'Posten er oprettet' : 'Posten er gemt');
     });
   }
