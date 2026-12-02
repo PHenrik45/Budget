@@ -172,26 +172,32 @@ function load_data(int $kFrom, int $kTo, int $k0, bool $visInaktive = false): ar
     foreach ($st->fetchAll() as $r) $saldo[(int)$r['k']] = $r;
 
     // ---- afstemning
-    // Hver måned tilføres budgettets gennemsnit + den faste opsparing til konti.
-    // Saldo efter konti = startpunkt + tilført − månedens poster + kontoindsat − kontoforbrug.
-    // For den aktuelle måned (og tidligere) er startpunktet forrige måneds aktuelle banksaldo
-    // minus dens manglende poster. Kommende måneder bygger videre på den beregnede saldo.
-    // Til tilførslen bruges gennemsnittet rundet ned, som i den gamle side.
+    // Hver måned tilføres budgettets gennemsnit (rundet ned) + den faste opsparing til konti.
+    // Bevægelsen i en måned = tilført − månedens poster + kontoindsat − kontoforbrug.
+    // Bevægelserne lægges sammen måned for måned, og hele kurven forskydes, så den laveste
+    // "Saldo før konti" i de 12 måneder fra den aktuelle måned er præcis minimumssaldoen (500 kr.).
+    // "Saldo efter konti" er dermed den saldo, der skal stå på kontoen for aldrig at komme under minimum.
+    $minimum = (int)(config()['minimum_saldo'] ?? 500);
     $tilfoertBudget = intdiv($total, 12);
-    $sek = $afst = [];
-    $prevSek = null;
+    $cum = [];
+    $run = 0;
     for ($k = $kLoad; $k <= $kLoadTo; $k++) {
-        $actualPrev = (int)($saldo[$k - 1]['Saldo'] ?? 0);
-        if ($k <= $k0 && $actualPrev !== 0) {
-            $start = $actualPrev - ($missing[$k - 1] ?? 0);
-        } else {
-            $start = $prevSek;
-        }
         $tilfoert = $tilfoertBudget + ($kFast[$k] ?? $kontiPrMd);
-        $value = $start === null ? null
-            : $start + $tilfoert - ($sumMonth[$k] ?? 0) + ($kInd[$k] ?? 0) - ($kForb[$k] ?? 0);
-        $sek[$k] = $value;
-        $prevSek = $value;
+        $run += $tilfoert - ($sumMonth[$k] ?? 0) + ($kInd[$k] ?? 0) - ($kForb[$k] ?? 0);
+        $cum[$k] = $run;
+    }
+    $lowest = null;
+    for ($k = $k0; $k <= $k0 + 11; $k++) {
+        $sfk = $cum[$k] - ($kontiTotal[$k] ?? 0);
+        $lowest = $lowest === null ? $sfk : min($lowest, $sfk);
+    }
+    $shift = $minimum - (int)$lowest;
+
+    $afst = [];
+    for ($k = $kLoad; $k <= $kLoadTo; $k++) {
+        // Tidligere måneder uden poster og kontoposter vises tomme
+        $harData = isset($sumMonth[$k]) || isset($kontiTotal[$k]);
+        $value = $harData ? $cum[$k] + $shift : null;
         $actual = (int)($saldo[$k]['Saldo'] ?? 0);
         $afst[$k] = [
             'saldoEfterKonti' => $value,
