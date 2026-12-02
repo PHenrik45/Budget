@@ -91,15 +91,19 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <header class="topbar">
   <nav class="menu">
     <?php
-    // Antal aktive varer, der udløber inden for en måned (inkl. allerede udløbne), vises ved Prep i menuen
-    $prepAntal = 0;
+    // Ved Prep i menuen vises antallet af aktive varer, der udløber inden for 2 måneder (inkl. allerede udløbne).
+    // Tallet er rødt, hvis mindst én af dem udløber inden for 1 måned, ellers gult.
+    $prepAntal = $prepAntal1 = 0;
     if (has_table('Prep')) {
-        $st = db()->prepare('SELECT COUNT(*) FROM ' . t('Prep') . ' WHERE Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
-        $st->execute([(new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen')))->modify('+1 month')->format('Y-m-d')]);
-        $prepAntal = (int)$st->fetchColumn();
+        $idag = new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen'));
+        $st = db()->prepare('SELECT COUNT(*), COALESCE(SUM(Udloebsdato <= ?), 0) FROM ' . t('Prep') . ' WHERE Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
+        $st->execute([$idag->modify('+1 month')->format('Y-m-d'), $idag->modify('+2 months')->format('Y-m-d')]);
+        [$prepAntal, $prepAntal1] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
     }
+    $prepTitel = $prepAntal ? $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for 2 måneder'
+        . ($prepAntal1 ? ', heraf ' . $prepAntal1 . ' inden for 1 måned' : '') : '';
     foreach ($titles as $p => $t): ?>
-      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $p === 5 && $prepAntal ? ' title="' . $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for en måned"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge"><?= $prepAntal ?></span><?php endif; ?></a>
+      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $p === 5 && $prepAntal ? ' title="' . h($prepTitel) . '"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge<?= $prepAntal1 ? ' roed' : '' ?>"><?= $prepAntal ?></span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>

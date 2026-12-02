@@ -30,7 +30,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 ## Prep
 Liste over købte varer med udløbsdato (tabellen `Prep`, sættes op med `'Prep' => 'tabelnavn'` i `config.php`).
 - Sorteret efter udløbsdato. Udløbne varer og varer, der udløber inden 2 måneder, markeres.
-- Menupunktet viser antallet af aktive varer, der udløber inden for en måned (inkl. allerede udløbne).
+- Menupunktet viser antallet af aktive varer, der udløber inden for 2 måneder (inkl. allerede udløbne). Tallet er rødt, hvis mindst én udløber inden for 1 måned, ellers gult.
 - Tilføj, ret og slet varer. Kategori vælges blandt de eksisterende eller oprettes ny.
 - Sortering ved tryk på kolonneoverskrifterne (huskes i adresselinjen).
 - Filtre: søgning, kategori, status og visning af inaktive varer.

@@ -202,3 +202,4 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .grid.prep th .sort:hover { text-decoration: underline; }
 .grid.prep th .sort::after { content: attr(data-arrow); font-size: .75em; margin-left: .25em; }
 .grid.prep th.num .sort { width: 100%; text-align: right; }
+.menu-badge.roed { background: #e02424; color: #fff; }
