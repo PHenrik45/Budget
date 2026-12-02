@@ -147,3 +147,5 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 
 /* iPad/iPhone zoomer ind på felter med skrift under 16px – undgå det i dialogerne */
 @media (pointer: coarse) { .dlg input, .dlg select { font-size: 16px; } }
+
+.ipinfo { color: var(--muted); font-size: .8rem; padding: 0 12px 1rem; }

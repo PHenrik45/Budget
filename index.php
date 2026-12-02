@@ -340,6 +340,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<footer class="ipinfo">Din IP-adresse: <?= h(client_ip()) ?></footer>
 <script src="assets/app.js?v=<?= h($v) ?>"></script>
 </body>
 </html>

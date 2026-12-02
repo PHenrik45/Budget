@@ -28,7 +28,9 @@
   // Henter siden igen og udskifter indholdet, så scroll-positionen bevares
   async function refresh() {
     const scrollers = [...main.querySelectorAll('.scroll')].map(s => s.scrollLeft);
-    const html = await (await fetch(location.href, { credentials: 'same-origin' })).text();
+    const res = await fetch(location.href, { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) { location.reload(); return; }
+    const html = await res.text();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const fresh = doc.getElementById('main');
     if (!fresh) { location.reload(); return; }
@@ -254,7 +256,10 @@
   // Luk dialog ved klik udenfor
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
-  // Hent nye tal når man vender tilbage til fanen
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('dialog[open]')) refresh().catch(() => {}); });
+  // Hent nye tal når man vender tilbage til fanen. Svarer serveren ikke OK (fx en ukendt IP),
+  // genindlæses siden, så adgangskontrollen vises i stedet for de gamle tal.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('dialog[open]')) refresh().catch(() => location.reload()); });
+  // Vises siden fra browserens tilbage/frem-hukommelse, hentes den forfra fra serveren
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   void fmt;
 })();

@@ -126,11 +126,17 @@ function client_ip(): string
 /** Kun IP-adresser i IP-tabellen har adgang. Ukendte adresser afvises, og der sendes (højst én gang i døgnet pr. IP) en mail. */
 function require_access(): void
 {
+    // Budgettet må aldrig gemmes af browseren, så en gemt kopi ikke kan vises uden IP-kontrol
+    header('Cache-Control: no-store, no-cache, must-revalidate, private');
+    header('Pragma: no-cache');
+    header('Expires: 0');
     if ((config()['ip_kontrol'] ?? true) === false) return;
     $ip = client_ip();
-    $st = db()->prepare('SELECT 1 FROM ' . t('IP') . ' WHERE IP = ? LIMIT 1');
-    $st->execute([$ip]);
-    if ($st->fetchColumn()) return;
+    if ($ip !== '') {
+        $st = db()->prepare('SELECT 1 FROM ' . t('IP') . ' WHERE TRIM(IP) = ? LIMIT 1');
+        $st->execute([$ip]);
+        if ($st->fetchColumn()) return;
+    }
     notify_unknown_ip($ip);
     fatal('Adgang nægtet. Din IP-adresse (' . $ip . ') er ikke godkendt til budgettet.', 403);
 }
