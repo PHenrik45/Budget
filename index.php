@@ -298,9 +298,9 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <label class="grow">Beskrivelse<input name="beskrivelse" maxlength="50" required></label>
       <label class="check"><input type="checkbox" name="aktiv"> Aktiv</label>
     </div>
-    <div class="row only-new">
-      <label>Type<select name="type"><option value="post">Post</option><option value="header">Overskrift</option></select></label>
-      <label class="grow">Placér efter<select name="efter"></select></label>
+    <div class="row">
+      <label class="only-new">Type<select name="type"><option value="post">Post</option><option value="header">Overskrift</option></select></label>
+      <label class="grow">Placering<select name="efter"></select></label>
     </div>
     <div class="only-post">
       <div class="row">

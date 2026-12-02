@@ -60,6 +60,51 @@ function own_def(int $id): array
     return $st->fetch() ?: fail('Posten findes ikke');
 }
 
+/**
+ * Flytter en budgetrække til lige efter $efter ('top' = øverst) og nummererer Orden om (10, 20, 30 …).
+ * En overskrift flyttes sammen med sine poster og lægges efter hele den gruppe, $efter hører til.
+ */
+function move_def(int $id, $efter): void
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT ID, Header, Orden FROM ' . t('Def') . ' WHERE BudgetNr = ? ORDER BY Orden, ID');
+    $st->execute([budget_nr()]);
+    $rows = $st->fetchAll();
+    $ids = array_map(fn($r) => (int)$r['ID'], $rows);
+    $isHeader = [];
+    foreach ($rows as $r) $isHeader[(int)$r['ID']] = (bool)$r['Header'];
+
+    $from = array_search($id, $ids, true);
+    if ($from === false) fail('Posten findes ikke');
+    $len = 1;
+    if ($isHeader[$id]) {
+        while ($from + $len < count($ids) && !$isHeader[$ids[$from + $len]]) $len++;
+    }
+    $block = array_slice($ids, $from, $len);
+    $rest = array_values(array_diff($ids, $block));
+
+    if ($efter === 'top') {
+        $pos = 0;
+    } else {
+        if (in_array($efter, $block, true)) fail('En overskrift kan ikke placeres efter sine egne poster');
+        $at = array_search($efter, $rest, true);
+        if ($at === false) fail('Placeringen findes ikke');
+        $pos = $at + 1;
+        if ($isHeader[$id]) {
+            // Spring resten af målgruppens poster over, så grupperne ikke blandes
+            while ($pos < count($rest) && !$isHeader[$rest[$pos]]) $pos++;
+        }
+    }
+    array_splice($rest, $pos, 0, $block);
+
+    $old = array_combine($ids, array_map(fn($r) => (int)$r['Orden'], $rows));
+    $upd = $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = ? WHERE ID = ?');
+    foreach ($rest as $i => $rid) {
+        $orden = ($i + 1) * 10;
+        if ($old[$rid] !== $orden) $upd->execute([$orden, $rid]);
+    }
+}
+
 function own_konto(int $id): array
 {
     $st = db()->prepare('SELECT * FROM ' . t('KontoDef') . ' WHERE ID = ? AND BudgetNr = ?');
@@ -97,22 +142,17 @@ switch ($action) {
                     ->execute(array_merge([$navn, $aktiv], array_values($md), [$id]));
                 $newId = $id;
             } else {
-                // Indsæt efter den valgte række
-                $after = (int)($in['efter'] ?? 0);
-                $orden = 0;
-                if ($after) {
-                    $orden = (int)own_def($after)['Orden'];
-                } else {
-                    $st = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) FROM ' . t('Def') . ' WHERE BudgetNr = ?');
-                    $st->execute([$nr]);
-                    $orden = (int)$st->fetchColumn();
-                }
-                $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = Orden + 1 WHERE BudgetNr = ? AND Orden > ?')->execute([$nr, $orden]);
+                // Ny række lægges sidst og flyttes derefter til den valgte plads
+                $st = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) + 1 FROM ' . t('Def') . ' WHERE BudgetNr = ?');
+                $st->execute([$nr]);
                 $cols = implode(', ', array_map(fn($m) => "`$m`", MONTHS));
                 $pdo->prepare('INSERT INTO ' . t('Def') . " (Beskrivelse, $cols, Aktiv, Header, BudgetNr, Orden) VALUES (" . str_repeat('?, ', 16) . '?)')
-                    ->execute(array_merge([$navn], array_values($md), [$aktiv, $header, $nr, $orden + 1]));
+                    ->execute(array_merge([$navn], array_values($md), [$aktiv, $header, $nr, (int)$st->fetchColumn()]));
                 $newId = (int)$pdo->lastInsertId();
             }
+            // Placering: 'top' = øverst, et ID = efter den række, intet = uændret
+            $efter = $in['efter'] ?? null;
+            if ($efter !== null && $efter !== '') move_def($newId, $efter === 'top' ? 'top' : (int)$efter);
             $pdo->commit();
         });
 
