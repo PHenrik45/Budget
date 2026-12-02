@@ -1,6 +1,6 @@
 # Budget
 
-Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti** og **Trends**.
+Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, **Trends** og **Prep**.
 
 ## Opsætning
 - Kræver PHP 8.1+ med `pdo_mysql`.
@@ -26,6 +26,13 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti** og
 - Standard er 12 måneder tilbage og 12 frem (kan vælges: 12/24 tilbage, 12/24/36/60 frem).
 - Ud over de 12 budgetterede måneder fremskrives kurven lineært (mindste kvadraters metode) med tilvæksten
   beregnet enten over **de kommende 12 måneder** eller over **±12 måneder fra nu**.
+
+## Prep
+Liste over købte varer med udløbsdato (tabellen `Prep`, sættes op med `'Prep' => 'tabelnavn'` i `config.php`).
+- Sorteret efter udløbsdato. Udløbne varer og varer, der udløber inden 2 måneder, markeres.
+- Menupunktet viser antallet af aktive varer, der udløber inden for en måned (inkl. allerede udløbne).
+- Tilføj, ret og slet varer. Kategori vælges blandt de eksisterende eller oprettes ny.
+- Søgning, kategorifilter og visning af inaktive varer.
 
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.

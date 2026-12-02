@@ -25,6 +25,7 @@ return [
         'Saldo'       => 'testSaldo',
         'KontoDef'    => 'testKontoDef',
         'KontoPoster' => 'testKontoPoster',
+        'Prep'        => 'testPrep',
     ],
 
     // Valgfrit:

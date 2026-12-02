@@ -10,7 +10,7 @@ require_access();
 start_session();
 
 $page = (int)($_GET['P'] ?? 1);
-if (!in_array($page, [1, 2, 3, 4], true)) $page = 1;
+if (!in_array($page, [1, 2, 3, 4, 5], true)) $page = 1;
 $tilbage = (int)($_GET['t'] ?? 12);   // Trends: antal måneder tilbage
 if (!in_array($tilbage, [12, 24], true)) $tilbage = 12;
 $hist = (int)($_GET['h'] ?? 0);
@@ -74,7 +74,7 @@ foreach ($D['konti'] as $kd) {
     ];
 }
 
-$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends'];
+$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends', 5 => 'Prep'];
 $v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css') . (string)@filemtime(__DIR__ . '/assets/trends.js');
 $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $page, 'h' => $hist ?: null, 'inaktive' => $visInaktive ? 1 : null], $p), fn($x) => $x !== null));
 ?>
@@ -90,8 +90,16 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <body>
 <header class="topbar">
   <nav class="menu">
-    <?php foreach ($titles as $p => $t): ?>
-      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"><?= h($t) ?></a>
+    <?php
+    // Antal aktive varer, der udløber inden for en måned (inkl. allerede udløbne), vises ved Prep i menuen
+    $prepAntal = 0;
+    if (has_table('Prep')) {
+        $st = db()->prepare('SELECT COUNT(*) FROM ' . t('Prep') . ' WHERE Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
+        $st->execute([(new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen')))->modify('+1 month')->format('Y-m-d')]);
+        $prepAntal = (int)$st->fetchColumn();
+    }
+    foreach ($titles as $p => $t): ?>
+      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $p === 5 && $prepAntal ? ' title="' . $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for en måned"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge"><?= $prepAntal ?></span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
@@ -171,7 +179,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     </section>
   </div>
 
-<?php elseif ($page !== 4): ?>
+<?php elseif ($page === 2 || $page === 3): ?>
   <div class="toolbar">
     <?php if ($page === 2): ?>
       <button class="btn primary" data-ny-post>Opret ny post</button>
@@ -314,6 +322,68 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   <script type="application/json" id="trenddata"><?= json_encode($trend, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
   <div class="charts" id="charts"></div>
 <?php endif; ?>
+<?php if ($page === 5): ?>
+<?php if (!has_table('Prep')): ?>
+  <p class="hint">Tabellen til varer er ikke sat op. Tilføj <code>'Prep' => 'tabelnavn'</code> under <code>'tables'</code> i config.php.</p>
+<?php else:
+    $prep = db()->query('SELECT * FROM ' . t('Prep') . ' ORDER BY Udloebsdato IS NULL, Udloebsdato, Kategori, Vare')->fetchAll();
+    $kategorier = db()->query('SELECT DISTINCT Kategori FROM ' . t('Prep') . " WHERE Kategori <> '' ORDER BY Kategori")->fetchAll(PDO::FETCH_COLUMN);
+    $idag = new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen'));
+    $snart = $idag->modify('+2 months');
+    $antalUdloebet = $antalSnart = 0;
+    $rows = [];
+    foreach ($prep as $r) {
+        $dato = $r['Udloebsdato'] ? new DateTimeImmutable($r['Udloebsdato']) : null;
+        $status = 'ok';
+        if ($dato && $dato < $idag) $status = 'udloebet';
+        elseif ($dato && $dato <= $snart) $status = 'snart';
+        if ($r['Aktiv']) { if ($status === 'udloebet') $antalUdloebet++; if ($status === 'snart') $antalSnart++; }
+        $dage = $dato ? (int)$idag->diff($dato)->format('%r%a') : null;
+        $rows[] = $r + ['status' => $status, 'dage' => $dage, 'visDato' => $dato ? $dato->format('d.m.Y') : ''];
+    }
+    $prepJs = array_map(fn($r) => ['id' => (int)$r['ID'], 'kategori' => $r['Kategori'], 'vare' => $r['Vare'], 'antal' => (int)$r['Antal'],
+        'udloeb' => (string)$r['Udloebsdato'], 'aktiv' => (bool)$r['Aktiv']], $prep);
+?>
+  <script type="application/json" id="prepdata"><?= json_encode(['varer' => $prepJs, 'kategorier' => $kategorier], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <div class="toolbar">
+    <button class="btn primary" data-ny-prep>Tilføj vare</button>
+    <input type="search" class="search" placeholder="Søg vare…" data-persist="prep-sog" data-prep-filter aria-label="Søg vare">
+    <select data-persist="prep-kat" data-prep-filter aria-label="Kategori">
+      <option value="">Alle kategorier</option>
+      <?php foreach ($kategorier as $kat): ?><option value="<?= h($kat) ?>"><?= h($kat) ?></option><?php endforeach; ?>
+    </select>
+    <label class="check"><input type="checkbox" data-persist="prep-alle" data-prep-filter> Vis inaktive</label>
+  </div>
+  <p class="hint">
+    <?php if ($antalUdloebet): ?><span class="badge udloebet">⚠ <?= $antalUdloebet ?> udløbet</span><?php endif; ?>
+    <?php if ($antalSnart): ?><span class="badge snart">⏳ <?= $antalSnart ?> udløber inden 2 måneder</span><?php endif; ?>
+    Tryk på en vare for at rette eller slette den.
+  </p>
+  <div class="scroll">
+  <table class="grid prep">
+    <thead><tr><th class="sticky">Vare</th><th>Kategori</th><th class="num">Antal</th><th class="num">Udløbsdato</th><th>Status</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $r): ?>
+      <tr class="prep-row <?= h($r['status']) ?><?= $r['Aktiv'] ? '' : ' inaktiv' ?>" data-kat="<?= h($r['Kategori']) ?>" data-sog="<?= h(mb_strtolower($r['Vare'] . ' ' . $r['Kategori'])) ?>" data-aktiv="<?= $r['Aktiv'] ? 1 : 0 ?>"<?= $r['Aktiv'] ? '' : ' hidden' ?>>
+        <td class="sticky desc" data-prep="<?= (int)$r['ID'] ?>"><?= h($r['Vare']) ?></td>
+        <td class="cell"><?= h($r['Kategori']) ?></td>
+        <td class="cell num"><?= (int)$r['Antal'] ?></td>
+        <td class="cell num"><?= h($r['visDato']) ?></td>
+        <td class="cell status"><?php
+            if (!$r['Aktiv']) echo 'Inaktiv';
+            elseif ($r['status'] === 'udloebet') echo '⚠ Udløbet for ' . abs($r['dage']) . ' dage siden';
+            elseif ($r['status'] === 'snart') echo '⏳ Udløber om ' . $r['dage'] . ($r['dage'] === 1 ? ' dag' : ' dage');
+            elseif ($r['visDato'] === '') echo 'Ingen udløbsdato';
+            else echo 'OK';
+        ?></td>
+      </tr>
+    <?php endforeach; ?>
+      <tr class="prep-empty" hidden><td class="sticky"></td><td class="cell" colspan="4">Ingen varer matcher.</td></tr>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+<?php endif; ?>
 </main>
 
 <!-- Ret et enkelt beløb -->
@@ -358,6 +428,23 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     </div>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
+  </form>
+</dialog>
+
+<!-- Tilføj / ret vare -->
+<dialog id="dlgPrep">
+  <form method="dialog" class="dlg">
+    <h3 data-title>Ret vare</h3>
+    <label>Kategori<select name="kategori"></select></label>
+    <label class="ny-kat" hidden>Ny kategori<input name="nykategori" maxlength="100" autocomplete="off"></label>
+    <label>Vare<input name="vare" maxlength="200" required autocomplete="off"></label>
+    <div class="row">
+      <label>Antal<input name="antal" type="number" min="0" step="1" inputmode="numeric" required></label>
+      <label>Udløbsdato<input name="udloeb" type="date"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="aktiv"> Aktiv</label>
+    <p class="err" hidden></p>
+    <div class="actions"><button value="slet" class="btn danger only-edit" formnovalidate>Slet</button><span class="spacer"></span><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
   </form>
 </dialog>
 

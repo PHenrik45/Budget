@@ -71,6 +71,13 @@ function t(string $symbol): string
     return '`' . $name . '`';
 }
 
+/** Om en tabel er sat op i config.php (bruges til valgfrie tabeller som Prep). */
+function has_table(string $symbol): bool
+{
+    $name = config()['tables'][$symbol] ?? null;
+    return is_string($name) && preg_match('/^\w+$/', $name) === 1;
+}
+
 function h(?string $s): string
 {
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');

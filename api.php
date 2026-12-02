@@ -257,6 +257,48 @@ switch ($action) {
         out();
     }
 
+    // Prep: tilføj eller ret en vare
+    case 'prep_gem': {
+        if (!has_table('Prep')) fail("Tabellen 'Prep' mangler i config.php");
+        $kategori = mb_substr(trim((string)($in['kategori'] ?? '')), 0, 100);
+        $vare = mb_substr(trim((string)($in['vare'] ?? '')), 0, 200);
+        if ($kategori === '') fail('Vælg eller skriv en kategori');
+        if ($vare === '') fail('Varen mangler');
+        $antal = (int)($in['antal'] ?? 0);
+        if ($antal < 0 || $antal > 1_000_000) fail('Ugyldigt antal');
+        $dato = trim((string)($in['udloeb'] ?? ''));
+        if ($dato === '') {
+            $dato = null;
+        } elseif (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dato, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+            fail('Ugyldig udløbsdato');
+        }
+        $aktiv = !empty($in['aktiv']) ? 1 : 0;
+        $id = (int)($in['id'] ?? 0);
+        if ($id) {
+            $st = $pdo->prepare('UPDATE ' . t('Prep') . ' SET Kategori = ?, Vare = ?, Antal = ?, Udloebsdato = ?, Aktiv = ? WHERE ID = ?');
+            $st->execute([$kategori, $vare, $antal, $dato, $aktiv, $id]);
+            if (!$st->rowCount()) {
+                $chk = $pdo->prepare('SELECT 1 FROM ' . t('Prep') . ' WHERE ID = ?');
+                $chk->execute([$id]);
+                if (!$chk->fetchColumn()) fail('Varen findes ikke');
+            }
+        } else {
+            $pdo->prepare('INSERT INTO ' . t('Prep') . ' (Kategori, Vare, Antal, Udloebsdato, Aktiv) VALUES (?,?,?,?,?)')
+                ->execute([$kategori, $vare, $antal, $dato, $aktiv]);
+            $id = (int)$pdo->lastInsertId();
+        }
+        out(['ok' => true, 'id' => $id]);
+    }
+
+    // Prep: slet en vare
+    case 'prep_slet': {
+        if (!has_table('Prep')) fail("Tabellen 'Prep' mangler i config.php");
+        $st = $pdo->prepare('DELETE FROM ' . t('Prep') . ' WHERE ID = ?');
+        $st->execute([(int)($in['id'] ?? 0)]);
+        if (!$st->rowCount()) fail('Varen findes ikke');
+        out();
+    }
+
     default:
         fail('Ukendt handling', 404);
 }
