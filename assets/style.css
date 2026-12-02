@@ -74,7 +74,7 @@ tr.inaktiv td { opacity: .5; }
 .grid tr.sum td { border-top: 0; }
 
 /* ---- konti-siden */
-.konto { padding: .4rem 0 .6rem; width: fit-content; max-width: 100%; }
+.konto { padding: .5rem .6rem .6rem; width: fit-content; max-width: 100%; }   /* blå ramme rundt om hver konto */
 .grid td.num, .grid th.num { min-width: 5.2rem; }
 .konto .grid th.konto-navn { background: var(--cell); color: var(--cell-text); text-align: right; }
 .konto.inaktiv { opacity: .55; }

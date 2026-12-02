@@ -247,7 +247,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <?php endif; ?>
 
 <?php if ($page === 3): ?>
-  <p class="hint">Tryk på Opsparing, Indsat eller Forbrug for at ændre beløbet. Tryk på kontoens navn for at ændre navn og månedlig indbetaling.</p>
+  <p class="hint">Tryk på Indsat eller Forbrug for at ændre beløbet. Tryk på kontoens navn for at ændre navn og månedlig indbetaling (opsparing).</p>
   <?php foreach ($D['konti'] as $kd): $id = (int)$kd['ID']; $first = $D['kp'][$id][$months[0]] ?? null; ?>
     <section class="card konto<?= $kd['Aktiv'] ? '' : ' inaktiv' ?>">
       <div class="scroll">
@@ -261,7 +261,10 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
             <tr><td class="sticky"><?= $label ?></td>
               <?php if ($felt === 'FastIndsat'): ?><td class="num edit-def desc" data-konto="<?= $id ?>"><?= kr((int)$kd['MdIndbetaling']) ?></td><?php else: ?><td></td><?php endif; ?>
               <?php foreach ($months as $k): $r = $D['kp'][$id][$k] ?? null; ?>
-                <?= $r ? edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="' . $felt . '" data-label="' . h($kd['Beskrivelse']) . ': ' . strtolower($label) . ' ' . h(k_label($k)) . '"', (int)$r[$felt], $k < $k0 ? ' past' : '') : '<td></td>' ?>
+                <?php if (!$r): ?><td></td>
+                <?php elseif ($felt === 'FastIndsat'): /* opsparingen styres af den månedlige indbetaling og kan ikke rettes her */ ?><td class="num<?= $k < $k0 ? ' past' : '' ?>"><?= kr((int)$r[$felt]) ?></td>
+                <?php else: ?><?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="' . $felt . '" data-label="' . h($kd['Beskrivelse']) . ': ' . strtolower($label) . ' ' . h(k_label($k)) . '"', (int)$r[$felt], $k < $k0 ? ' past' : '') ?>
+                <?php endif; ?>
               <?php endforeach; ?>
             </tr>
           <?php endforeach; ?>
