@@ -116,11 +116,28 @@ switch ($action) {
 
     // Tryk på et beløb: skift afstemt
     case 'afstem': {
-        $st = $pdo->prepare('SELECT p.ID, p.Afstemt FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID WHERE p.ID = ? AND d.BudgetNr = ?');
+        $st = $pdo->prepare('SELECT p.ID, p.Afstemt, p.Beloeb, p.Aar, p.Maaned FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID WHERE p.ID = ? AND d.BudgetNr = ?');
         $st->execute([(int)($in['id'] ?? 0), $nr]);
         $p = $st->fetch() ?: fail('Posten findes ikke');
         $new = $p['Afstemt'] ? 0 : 1;
         $pdo->prepare('UPDATE ' . t('Poster') . ' SET Afstemt = ? WHERE ID = ?')->execute([$new, $p['ID']]);
+
+        // Månedens 0-poster følger med: når det sidste beløb ≠ 0 er afstemt, afstemmes alle 0-poster,
+        // så man kan se, at intet resterer. Fjernes afstemningen af et beløb, fjernes den også fra 0-posterne.
+        $maaned = 'FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID
+                   WHERE d.BudgetNr = ? AND d.Aktiv = 1 AND d.Header = 0 AND p.Aar = ? AND p.Maaned = ?';
+        $args = [$nr, $p['Aar'], $p['Maaned']];
+        if ($new) {
+            $st = $pdo->prepare("SELECT COUNT(*) $maaned AND p.Beloeb <> 0 AND p.Afstemt = 0");
+            $st->execute($args);
+            if ((int)$st->fetchColumn() === 0) {
+                $pdo->prepare('UPDATE ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID SET p.Afstemt = 1
+                               WHERE d.BudgetNr = ? AND d.Aktiv = 1 AND d.Header = 0 AND p.Aar = ? AND p.Maaned = ? AND p.Beloeb = 0')->execute($args);
+            }
+        } elseif ((int)$p['Beloeb'] !== 0) {
+            $pdo->prepare('UPDATE ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID SET p.Afstemt = 0
+                           WHERE d.BudgetNr = ? AND d.Aktiv = 1 AND d.Header = 0 AND p.Aar = ? AND p.Maaned = ? AND p.Beloeb = 0')->execute($args);
+        }
         out(['ok' => true, 'afstemt' => (bool)$new]);
     }
 
