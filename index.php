@@ -236,7 +236,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       $afRow('Saldo efter konti', 'saldoEfterKonti', 'strong');
       ?>
       <?= $spacer ?>
-        <tr><td class="sticky">Aktuel banksaldo</td><td></td>
+        <tr class="aktuel"><td class="sticky">Aktuel banksaldo</td><td></td>
           <?php foreach ($months as $k): ?><?= edit_cell('data-saldo="Saldo" data-k="' . $k . '" data-label="Aktuel banksaldo ' . h(k_label($k)) . '"', $D['afst'][$k]['aktuel'], ' soft') ?><?php endforeach; ?><td></td></tr>
       <?php $afRow('Manglende poster', 'manglende'); ?>
         <tr class="sum"><td class="sticky">Balance</td><td></td>
