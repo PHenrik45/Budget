@@ -229,21 +229,78 @@
     return el ? JSON.parse(el.textContent) : { varer: [], kategorier: [] };
   }
 
-  // Søgning, kategori og "vis inaktive" filtrerer rækkerne i listen
+  // Sortering: kolonne og retning huskes i adresselinjen (?sort=dato&retning=op)
+  const SORT_COLS = ['vare', 'kat', 'antal', 'dato', 'status'];
+  const STATUS_ORDER = { udloebet: 0, snart: 1, ok: 2, ingen: 3 };
+  const urlNow = new URL(location.href);
+  const prepSort = {
+    col: SORT_COLS.includes(urlNow.searchParams.get('sort')) ? urlNow.searchParams.get('sort') : 'dato',
+    dir: urlNow.searchParams.get('retning') === 'ned' ? -1 : 1,
+  };
+  const collator = new Intl.Collator('da', { sensitivity: 'base', numeric: true });
+
+  function compareRows(a, b) {
+    const A = a.dataset, B = b.dataset;
+    const byDate = () => {
+      // Varer uden udløbsdato står altid sidst
+      if (!A.dato || !B.dato) return (!A.dato) - (!B.dato);
+      return prepSort.dir * (A.dato < B.dato ? -1 : A.dato > B.dato ? 1 : 0);
+    };
+    let r = 0;
+    switch (prepSort.col) {
+      case 'vare': r = prepSort.dir * collator.compare(A.vare, B.vare); break;
+      case 'kat': r = prepSort.dir * collator.compare(A.kat, B.kat); break;
+      case 'antal': r = prepSort.dir * (+A.antal - +B.antal); break;
+      case 'status': r = prepSort.dir * (STATUS_ORDER[A.status] - STATUS_ORDER[B.status]); break;
+      case 'dato': return byDate() || collator.compare(A.vare, B.vare);
+    }
+    // Ved ens værdier: tidligste udløbsdato først, derefter varenavn
+    return r || byDate() || collator.compare(A.vare, B.vare);
+  }
+
+  // Søgning, kategori, status og "vis inaktive" filtrerer rækkerne; sorteringen bestemmer rækkefølgen
   function applyPrepFilter() {
     const table = main.querySelector('table.prep');
     if (!table) return;
     const q = (main.querySelector('[data-persist="prep-sog"]').value || '').trim().toLowerCase();
     const kat = main.querySelector('[data-persist="prep-kat"]').value;
+    const status = main.querySelector('[data-persist="prep-status"]').value;
     const alle = main.querySelector('[data-persist="prep-alle"]').checked;
+    const body = table.tBodies[0];
+    const rows = [...body.querySelectorAll('tr.prep-row')].sort(compareRows);
+    const empty = body.querySelector('tr.prep-empty');
     let shown = 0;
-    table.querySelectorAll('tr.prep-row').forEach(tr => {
-      const ok = (alle || tr.dataset.aktiv === '1') && (!kat || tr.dataset.kat === kat) && (!q || tr.dataset.sog.includes(q));
+    rows.forEach(tr => {
+      const ok = (alle || tr.dataset.aktiv === '1') && (!kat || tr.dataset.kat === kat)
+        && (!status || tr.dataset.status === status) && (!q || tr.dataset.sog.includes(q));
       tr.hidden = !ok;
       if (ok) shown++;
+      body.insertBefore(tr, empty);
     });
-    table.querySelector('tr.prep-empty').hidden = shown > 0;
+    empty.hidden = shown > 0;
+    table.querySelectorAll('th[data-sort-col]').forEach(th => {
+      const on = th.dataset.sortCol === prepSort.col;
+      th.setAttribute('aria-sort', on ? (prepSort.dir > 0 ? 'ascending' : 'descending') : 'none');
+      th.querySelector('.sort').dataset.arrow = on ? (prepSort.dir > 0 ? '▲' : '▼') : '';
+    });
   }
+
+  document.addEventListener('click', ev => {
+    const sortBtn = ev.target.closest('.sort[data-sort]');
+    if (sortBtn) {
+      const col = sortBtn.dataset.sort;
+      prepSort.dir = prepSort.col === col ? -prepSort.dir : 1;
+      prepSort.col = col;
+      const u = new URL(location.href);
+      u.searchParams.set('sort', col);
+      u.searchParams.set('retning', prepSort.dir > 0 ? 'op' : 'ned');
+      history.replaceState(null, '', u);
+      applyPrepFilter();
+    } else if (ev.target.closest('[data-prep-nulstil]')) {
+      main.querySelectorAll('[data-persist^="prep-"]').forEach(e => { if (e.type === 'checkbox') e.checked = false; else e.value = ''; });
+      applyPrepFilter();
+    }
+  });
 
   function openPrep(id) {
     const dlg = $('#dlgPrep');

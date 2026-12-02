@@ -352,7 +352,15 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <option value="">Alle kategorier</option>
       <?php foreach ($kategorier as $kat): ?><option value="<?= h($kat) ?>"><?= h($kat) ?></option><?php endforeach; ?>
     </select>
+    <select data-persist="prep-status" data-prep-filter aria-label="Status">
+      <option value="">Alle statusser</option>
+      <option value="udloebet">Udløbet</option>
+      <option value="snart">Udløber inden 2 måneder</option>
+      <option value="ok">OK</option>
+      <option value="ingen">Ingen udløbsdato</option>
+    </select>
     <label class="check"><input type="checkbox" data-persist="prep-alle" data-prep-filter> Vis inaktive</label>
+    <button type="button" class="btn" data-prep-nulstil>Nulstil</button>
   </div>
   <p class="hint">
     <?php if ($antalUdloebet): ?><span class="badge udloebet">⚠ <?= $antalUdloebet ?> udløbet</span><?php endif; ?>
@@ -361,10 +369,16 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   </p>
   <div class="scroll">
   <table class="grid prep">
-    <thead><tr><th class="sticky">Vare</th><th>Kategori</th><th class="num">Antal</th><th class="num">Udløbsdato</th><th>Status</th></tr></thead>
+    <thead><tr>
+      <th class="sticky" data-sort-col="vare"><button type="button" class="sort" data-sort="vare">Vare</button></th>
+      <th data-sort-col="kat"><button type="button" class="sort" data-sort="kat">Kategori</button></th>
+      <th class="num" data-sort-col="antal"><button type="button" class="sort" data-sort="antal">Antal</button></th>
+      <th class="num" data-sort-col="dato"><button type="button" class="sort" data-sort="dato">Udløbsdato</button></th>
+      <th data-sort-col="status"><button type="button" class="sort" data-sort="status">Status</button></th>
+    </tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
-      <tr class="prep-row <?= h($r['status']) ?><?= $r['Aktiv'] ? '' : ' inaktiv' ?>" data-kat="<?= h($r['Kategori']) ?>" data-sog="<?= h(mb_strtolower($r['Vare'] . ' ' . $r['Kategori'])) ?>" data-aktiv="<?= $r['Aktiv'] ? 1 : 0 ?>"<?= $r['Aktiv'] ? '' : ' hidden' ?>>
+      <tr class="prep-row <?= h($r['status']) ?><?= $r['Aktiv'] ? '' : ' inaktiv' ?>" data-kat="<?= h($r['Kategori']) ?>" data-sog="<?= h(mb_strtolower($r['Vare'] . ' ' . $r['Kategori'])) ?>" data-aktiv="<?= $r['Aktiv'] ? 1 : 0 ?>" data-vare="<?= h(mb_strtolower($r['Vare'])) ?>" data-antal="<?= (int)$r['Antal'] ?>" data-dato="<?= h((string)$r['Udloebsdato']) ?>" data-status="<?= $r['visDato'] === '' ? 'ingen' : h($r['status']) ?>"<?= $r['Aktiv'] ? '' : ' hidden' ?>>
         <td class="sticky desc" data-prep="<?= (int)$r['ID'] ?>"><?= h($r['Vare']) ?></td>
         <td class="cell"><?= h($r['Kategori']) ?></td>
         <td class="cell num"><?= (int)$r['Antal'] ?></td>
