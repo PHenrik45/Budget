@@ -1,6 +1,6 @@
 # Budget
 
-Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget** og **Konti**.
+Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti** og **Trends**.
 
 ## Opsætning
 - Kræver PHP 8.1+ med `pdo_mysql`.
@@ -20,6 +20,12 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget** og **Konti**.
 - **Afstemning af saldo:** Hver måned tilføres budget pr. md. (rundet ned) + den faste opsparing; derfra trækkes månedens poster, og kontoindsat/-forbrug lægges til/trækkes fra.
   Kurven forskydes, så den laveste *Saldo før konti* i de 12 måneder er præcis 500 kr. (kan ændres med `'minimum_saldo'` i `config.php`).
   *Saldo efter konti* er dermed den saldo, der skal stå på kontoen. Balance = aktuel banksaldo − saldo efter konti − manglende poster.
+
+## Trends
+Én graf pr. kurve: Balance, Saldo før konti, Saldo efter konti og hver aktiv konto. Hver graf har sin egen y-akse.
+- Standard er 12 måneder tilbage og 12 frem (kan vælges: 12/24 tilbage, 12/24/36/60 frem).
+- Ud over de 12 budgetterede måneder fremskrives kurven lineært (mindste kvadraters metode) med tilvæksten
+  beregnet enten over **de kommende 12 måneder** eller over **±12 måneder fra nu**.
 
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.
