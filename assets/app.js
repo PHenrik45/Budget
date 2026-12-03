@@ -210,12 +210,7 @@
         def: inputs.map(i => i.value),
       };
       if (isNew || f.efter.value !== defaultEfter) body.efter = f.efter.value === 'top' ? 'top' : +f.efter.value;
-      await save('post_gem', body, res => {
-        const msg = isNew ? 'Posten er oprettet' : 'Posten er gemt';
-        const l = res.laaste || [];
-        // Afstemte (betalte) måneder ændres ikke – sig det tydeligt
-        return l.length ? `${msg}. Afstemt og derfor ikke ændret: ${l.join(', ')}` : msg;
-      });
+      await save('post_gem', body, isNew ? 'Posten er oprettet' : 'Posten er gemt');
     });
   }
 

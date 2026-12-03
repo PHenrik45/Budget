@@ -443,7 +443,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <label class="only-frek">Beløb (kr.)<input name="frekbeloeb" inputmode="decimal" autocomplete="off"></label>
       </div>
       <div class="months" data-def></div>
-      <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($k0)) ?>–<?= h(k_label($k0 + 11)) ?>). Afstemte poster ændres ikke.</p>
+      <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($k0)) ?>–<?= h(k_label($k0 + 11)) ?>). Afstemte poster beholder deres afstemning.</p>
     </div>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
