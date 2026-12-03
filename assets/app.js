@@ -147,7 +147,16 @@
       ? (defs.length ? String(defs[defs.length - 1].id) : 'top')
       : (pos > 0 ? String(defs[pos - 1].id) : 'top');
     form.efter.value = defaultEfter;
-    const setType = () => dlg.querySelectorAll('.only-post').forEach(e => (e.hidden = form.type.value === 'header'));
+    const typeSkift = dlg.querySelector('.type-skift');
+    const setType = () => {
+      dlg.querySelectorAll('.only-post').forEach(e => (e.hidden = form.type.value === 'header'));
+      // Advarsel når en eksisterende række skifter type
+      const til = form.type.value === 'header';
+      typeSkift.hidden = isNew || til === d.header;
+      typeSkift.textContent = til
+        ? 'Rækken bliver en overskrift. Dens beløb fjernes fra budgettet fra ' + data.months[0].label + ' og frem; tidligere måneder bevares. Posterne under den bliver en ny gruppe.'
+        : 'Overskriften bliver en almindelig post. Angiv beløbene nedenfor. Posterne, der stod under den, kommer med i gruppen ovenover.';
+    };
     form.type.onchange = setType;
     setType();
 
@@ -194,7 +203,7 @@
     openDialog(dlg, async f => {
       const header = f.type.value === 'header';
       const body = {
-        id: d.id, beskrivelse: f.beskrivelse.value, aktiv: f.aktiv.checked, header: isNew ? header : d.header,
+        id: d.id, beskrivelse: f.beskrivelse.value, aktiv: f.aktiv.checked, header,
         def: inputs.map(i => i.value),
       };
       if (isNew || f.efter.value !== defaultEfter) body.efter = f.efter.value === 'top' ? 'top' : +f.efter.value;

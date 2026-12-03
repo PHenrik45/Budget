@@ -16,6 +16,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
   (opsparing = `MdIndbetaling`, saldoen kædes videre fra forrige måned).
 - **Afstemning:** Tryk på et beløb for at afstemme det (gråt) eller fjerne afstemningen.
 - **Redigering:** Tryk på en posts beskrivelse for at ændre standardbeløbene (`Def`) og de næste 12 måneders beløb.
+  Overskrifter er rækker i `Def` med `Header = 1`. Typen (post/overskrift) kan skiftes i dialogen; bliver en post til en overskrift, fjernes dens kommende, ikke-afstemte poster.
   Tryk på en kontos navn for at ændre navn, månedlig indbetaling og saldo. Tryk på Opsparing, Indsat eller Forbrug for at ændre en måned.
 - **Afstemning af saldo:** Hver måned tilføres budget pr. md. (rundet ned) + den faste opsparing; derfra trækkes månedens poster, og kontoindsat/-forbrug lægges til/trækkes fra.
   Kurven forskydes, så den laveste *Saldo før konti* i de 12 måneder er præcis 500 kr. (kan ændres med `'minimum_saldo'` i `config.php`).
