@@ -6,12 +6,13 @@
   const csrf = () => main.dataset.csrf;
   const fmt = n => new Intl.NumberFormat('da-DK').format(n);
 
-  function toast(msg, err = false) {
+  // Lange beskeder (long = true) bliver stående længere, så de kan nå at blive læst
+  function toast(msg, err = false, long = false) {
     const t = $('#toast');
     t.textContent = msg;
     t.className = 'show' + (err ? ' err' : '');
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => (t.className = ''), err ? 4000 : 1800);
+    toast.t = setTimeout(() => (t.className = ''), err || long ? 5000 : 1800);
   }
 
   async function api(action, body) {
@@ -84,10 +85,12 @@
     if (first) { first.focus(); first.select(); }
   }
 
+  // okMsg kan være en tekst eller en funktion af serverens svar
   async function save(action, body, okMsg = 'Gemt') {
-    await api(action, body);
+    const res = await api(action, body);
     await refresh();
-    toast(okMsg);
+    const msg = typeof okMsg === 'function' ? okMsg(res) : okMsg;
+    toast(msg, false, msg.length > 40);
   }
 
   // ---------------------------------------------------------------- enkelt beløb
@@ -207,7 +210,12 @@
         def: inputs.map(i => i.value),
       };
       if (isNew || f.efter.value !== defaultEfter) body.efter = f.efter.value === 'top' ? 'top' : +f.efter.value;
-      await save('post_gem', body, isNew ? 'Posten er oprettet' : 'Posten er gemt');
+      await save('post_gem', body, res => {
+        const msg = isNew ? 'Posten er oprettet' : 'Posten er gemt';
+        const l = res.laaste || [];
+        // Afstemte (betalte) måneder ændres ikke – sig det tydeligt
+        return l.length ? `${msg}. Afstemt og derfor ikke ændret: ${l.join(', ')}` : msg;
+      });
     });
   }
 
