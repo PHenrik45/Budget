@@ -153,10 +153,15 @@ switch ($action) {
         with_lock(function (PDO $pdo) use ($id, $header, $aktiv, $navn, $md, $in, $nr, $k0, &$newId) {
             $pdo->beginTransaction();
             if ($id) {
-                own_def($id);
+                $old = own_def($id);
                 $sets = implode(', ', array_map(fn($m) => "`$m` = ?", MONTHS));
-                $pdo->prepare('UPDATE ' . t('Def') . " SET Beskrivelse = ?, Aktiv = ?, $sets WHERE ID = ?")
-                    ->execute(array_merge([$navn, $aktiv], array_values($md), [$id]));
+                $pdo->prepare('UPDATE ' . t('Def') . " SET Beskrivelse = ?, Aktiv = ?, Header = ?, $sets WHERE ID = ?")
+                    ->execute(array_merge([$navn, $aktiv, $header], array_values($md), [$id]));
+                // Post gjort til overskrift: fjern dens kommende, ikke-afstemte poster. Tidligere måneder bevares.
+                if ($header && !$old['Header']) {
+                    $pdo->prepare('DELETE FROM ' . t('Poster') . ' WHERE PostDefID = ? AND (Aar * 12 + Maaned - 1) >= ? AND Afstemt = 0')
+                        ->execute([$id, $k0]);
+                }
                 $newId = $id;
             } else {
                 // Ny række lægges sidst og flyttes derefter til den valgte plads
