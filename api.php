@@ -178,15 +178,37 @@ switch ($action) {
             $pdo->commit();
         });
 
+        $laaste = [];
         if (!$header && $aktiv) {
             ensure_rows($k0);
-            // De næste 12 måneders poster følger standardbeløbene (afstemte poster røres ikke)
-            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ? WHERE PostDefID = ? AND Aar = ? AND Maaned = ? AND Afstemt = 0');
-            for ($k = $k0; $k <= $k0 + 11; $k++) {
-                $upd->execute([$md[k_col($k)], $newId, k_year($k), k_month($k)]);
+            // De næste 12 måneders poster følger standardbeløbene.
+            // Kun afstemte poster med et beløb ≠ 0 (altså betalte) bevares uændret.
+            // En afstemt 0-post er blot en markering af, at intet resterer; den følger det nye beløb
+            // og er ikke længere afstemt, hvis den får et beløb.
+            $st = $pdo->prepare('SELECT ID, Aar, Maaned, Beloeb, Afstemt FROM ' . t('Poster') . ' WHERE PostDefID = ? AND (Aar * 12 + Maaned - 1) BETWEEN ? AND ?');
+            $st->execute([$newId, $k0, $k0 + 11]);
+            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ?, Afstemt = ? WHERE ID = ?');
+            foreach ($st->fetchAll() as $r) {
+                $k = mk((int)$r['Aar'], (int)$r['Maaned']);
+                $ny = $md[k_col($k)];
+                $afstemt = (bool)$r['Afstemt'];
+                if ($afstemt && (int)$r['Beloeb'] !== 0) {
+                    if ($ny !== (int)$r['Beloeb']) $laaste[$k] = k_label($k);
+                    continue;
+                }
+                $nyAfstemt = $afstemt && $ny === 0 ? 1 : 0;
+                if ($ny !== (int)$r['Beloeb'] || $nyAfstemt !== (int)$afstemt) $upd->execute([$ny, $nyAfstemt, $r['ID']]);
+                // Får posten et beløb, der ikke er afstemt, er måneden ikke længere helt afstemt:
+                // så skal månedens 0-poster heller ikke stå som afstemte
+                if ($ny !== 0 && $nyAfstemt === 0 && $afstemt) {
+                    $pdo->prepare('UPDATE ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID SET p.Afstemt = 0
+                                   WHERE d.BudgetNr = ? AND p.Aar = ? AND p.Maaned = ? AND p.Beloeb = 0')
+                        ->execute([$nr, $r['Aar'], $r['Maaned']]);
+                }
             }
+            ksort($laaste);
         }
-        out(['ok' => true, 'id' => $newId]);
+        out(['ok' => true, 'id' => $newId, 'laaste' => array_values($laaste)]);
     }
 
     // Tryk på kontonavnet: navn, månedlig indbetaling, aktiv, startsaldo (eller opret ny konto)
