@@ -52,11 +52,9 @@ try {
         tilbage('Banken afbrød godkendelsen: ' . substr((string)($_GET['error_description'] ?? $_GET['error']), 0, 200), true);
     }
     if (isset($_GET['code'])) {
-        $state = (string)($_GET['state'] ?? '');
-        if (empty($_SESSION['eb_state']) || !hash_equals($_SESSION['eb_state'], $state)) {
-            tilbage('Svaret fra banken kunne ikke genkendes. Start forbindelsen igen fra Bank-siden.', true);
+        if (!eb_check_state((string)($_GET['state'] ?? ''))) {
+            tilbage('Svaret fra banken kunne ikke genkendes eller er for gammelt. Start forbindelsen igen fra Bank-siden.', true);
         }
-        unset($_SESSION['eb_state']);
         $s = eb_finish((string)$_GET['code']);
         $n = count($s['konti']);
         if ($n === 0) {

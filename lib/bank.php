@@ -140,8 +140,10 @@ function eb_start(string $redirectUrl): string
     } catch (RuntimeException) {
         $days = 90;
     }
+    // Sikkerhedskoden (state) gemmes på serveren og ikke i sessionen: browseren sender ikke
+    // sessionscookien (SameSite=Strict), når brugeren sendes tilbage fra bankens side.
     $state = bin2hex(random_bytes(16));
-    $_SESSION['eb_state'] = $state;
+    eb_save('bank_pending.json', ['state' => $state, 'udloeber' => time() + 1800]);
     $res = eb_request('POST', '/auth', [
         'access' => ['valid_until' => gmdate('Y-m-d\TH:i:s\Z', time() + $days * 86400)],
         'aspsp' => ['name' => $c['bank'], 'country' => $c['country']],
@@ -152,6 +154,15 @@ function eb_start(string $redirectUrl): string
     ]);
     if (empty($res['url'])) throw new RuntimeException('Enable Banking returnerede ingen adresse til banken.');
     return (string)$res['url'];
+}
+
+/** Tjekker sikkerhedskoden fra bankens svar mod den gemte. Koden kan kun bruges én gang og gælder i 30 minutter. */
+function eb_check_state(string $state): bool
+{
+    $p = eb_load('bank_pending.json');
+    $ok = !empty($p['state']) && (int)($p['udloeber'] ?? 0) >= time() && hash_equals((string)$p['state'], $state);
+    if ($ok) eb_save('bank_pending.json', []);
+    return $ok;
 }
 
 /** Afslutter godkendelsen med koden fra banken og gemmer forbindelsen. */
