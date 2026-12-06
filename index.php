@@ -465,22 +465,44 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <?php if (count($k['saldi']) > 1): ?>
           <p class="small bank-saldi"><?php foreach ($k['saldi'] as $sl): ?><span><?= h($sl['navn'] ?: $sl['type']) ?>: <?= $kr2($sl['beloeb']) ?></span><?php endforeach; ?></p>
         <?php endif; ?>
-        <div class="scroll">
-        <table class="grid bank-poster">
-          <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
-          <tbody>
-          <?php foreach ($k['poster'] as $t): ?>
-            <tr class="<?= $t['status'] === 'PDNG' ? 'reserveret' : '' ?>">
-              <td class="sticky"><?= $t['dato'] ? h(date('d.m.Y', strtotime($t['dato']))) : '' ?></td>
-              <td class="cell tekst" title="<?= h($t['modpart']) ?>"><?= h($t['tekst']) ?><?= $t['status'] === 'PDNG' ? ' <span class="small">(reserveret)</span>' : '' ?></td>
-              <td class="cell num<?= $t['beloeb'] < 0 ? ' neg' : '' ?>"><?= $kr2($t['beloeb']) ?></td>
-              <td class="cell num"><?= $t['saldo'] !== null ? $kr2($t['saldo']) : '' ?></td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$k['poster']): ?><tr><td class="sticky"></td><td class="cell" colspan="3">Ingen posteringer de seneste <?= EB_TX_DAYS ?> dage.</td></tr><?php endif; ?>
-          </tbody>
-        </table>
-        </div>
+        <?php /* Posteringer vises først, når man åbner dem. Filtrering og summer sker i app.js. */ ?>
+        <details class="bank-poster-box">
+          <summary class="btn">Vis posteringer</summary>
+          <div class="bank-filter" role="search">
+            <input type="search" class="search" data-bf="sog" placeholder="Søg tekst…" aria-label="Søg i posteringer">
+            <select data-bf="periode" aria-label="Periode">
+              <option value="30" selected>Seneste måned (30 dage)</option>
+              <option value="denne">Denne måned</option>
+              <option value="forrige">Forrige måned</option>
+              <option value="90">Seneste <?= EB_TX_DAYS ?> dage</option>
+            </select>
+            <select data-bf="retning" aria-label="Ind eller ud">
+              <option value="">Ind og ud</option>
+              <option value="ind">Kun indbetalinger</option>
+              <option value="ud">Kun udbetalinger</option>
+            </select>
+            <label class="check"><input type="checkbox" data-bf="reserveret" checked> Reserverede</label>
+            <button type="button" class="btn" data-bf-nulstil>Nulstil</button>
+          </div>
+          <p class="bank-sum small" aria-live="polite"></p>
+          <div class="scroll">
+          <table class="grid bank-poster">
+            <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
+            <tbody>
+            <?php foreach ($k['poster'] as $t): ?>
+              <tr class="bank-row<?= $t['status'] === 'PDNG' ? ' reserveret' : '' ?>" data-dato="<?= h($t['dato']) ?>" data-beloeb="<?= h((string)$t['beloeb']) ?>"
+                  data-sog="<?= h(mb_strtolower($t['tekst'] . ' ' . $t['modpart'])) ?>" data-res="<?= $t['status'] === 'PDNG' ? 1 : 0 ?>">
+                <td class="sticky"><?= $t['dato'] ? h(date('d.m.Y', strtotime($t['dato']))) : '' ?></td>
+                <td class="cell tekst" title="<?= h($t['modpart']) ?>"><?= h($t['tekst']) ?><?= $t['status'] === 'PDNG' ? ' <span class="small">(reserveret)</span>' : '' ?></td>
+                <td class="cell num<?= $t['beloeb'] < 0 ? ' neg' : '' ?>"><?= $kr2($t['beloeb']) ?></td>
+                <td class="cell num"><?= $t['saldo'] !== null ? $kr2($t['saldo']) : '' ?></td>
+              </tr>
+            <?php endforeach; ?>
+              <tr class="bank-empty" hidden><td class="sticky"></td><td class="cell" colspan="3">Ingen posteringer matcher.</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </details>
       </section>
     <?php endforeach; ?>
   <?php endif; ?>

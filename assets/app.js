@@ -401,6 +401,67 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('dialog[open]')) refresh().catch(() => location.reload()); });
   // Vises siden fra browserens tilbage/frem-hukommelse, hentes den forfra fra serveren
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  // ---------------------------------------------------------------- bank: filtrering af posteringer
+  const isoDag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const krFmt = new Intl.NumberFormat('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function periode(v) {
+    const nu = new Date();
+    if (v === 'denne') return [isoDag(new Date(nu.getFullYear(), nu.getMonth(), 1)), '9999-12-31'];
+    if (v === 'forrige') return [isoDag(new Date(nu.getFullYear(), nu.getMonth() - 1, 1)), isoDag(new Date(nu.getFullYear(), nu.getMonth(), 0))];
+    const dage = +v || 30;
+    return [isoDag(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - dage)), '9999-12-31'];
+  }
+
+  function applyBankFilter(box) {
+    const val = k => box.querySelector(`[data-bf="${k}"]`);
+    const q = val('sog').value.trim().toLowerCase();
+    const [fra, til] = periode(val('periode').value);
+    const retning = val('retning').value;
+    const res = val('reserveret').checked;
+    let n = 0, ind = 0, ud = 0;
+    box.querySelectorAll('tr.bank-row').forEach(tr => {
+      const b = +tr.dataset.beloeb, d = tr.dataset.dato;
+      const ok = d >= fra && d <= til && (!q || tr.dataset.sog.includes(q))
+        && (!retning || (retning === 'ind' ? b > 0 : b < 0)) && (res || tr.dataset.res !== '1');
+      tr.hidden = !ok;
+      if (ok) { n++; if (b > 0) ind += b; else ud += b; }
+    });
+    box.querySelector('tr.bank-empty').hidden = n > 0;
+    box.querySelector('.bank-sum').textContent = n
+      ? `${n} ${n === 1 ? 'postering' : 'posteringer'} · Ind: ${krFmt.format(ind)} · Ud: ${krFmt.format(ud)} · Netto: ${krFmt.format(ind + ud)}`
+      : '';
+  }
+
+  document.querySelectorAll('.bank-poster-box').forEach(applyBankFilter);
+  // Beskeder fra bank.php (?ok=… / ?fejl=…) vises én gang og fjernes fra adressen
+  {
+    const u = new URL(location.href);
+    if (u.searchParams.has('ok') || u.searchParams.has('fejl')) {
+      u.searchParams.delete('ok'); u.searchParams.delete('fejl');
+      history.replaceState(null, '', u);
+    }
+  }
+  document.addEventListener('input', ev => {
+    const box = ev.target.closest('.bank-poster-box');
+    if (box && ev.target.matches('[data-bf]')) applyBankFilter(box);
+  });
+  document.addEventListener('click', ev => {
+    const btn = ev.target.closest('[data-bf-nulstil]');
+    if (!btn) return;
+    const box = btn.closest('.bank-poster-box');
+    box.querySelector('[data-bf="sog"]').value = '';
+    box.querySelector('[data-bf="periode"]').value = '30';
+    box.querySelector('[data-bf="retning"]').value = '';
+    box.querySelector('[data-bf="reserveret"]').checked = true;
+    applyBankFilter(box);
+  });
+  // Knappens tekst følger om posteringerne er åbne
+  document.addEventListener('toggle', ev => {
+    if (!ev.target.matches?.('.bank-poster-box')) return;
+    ev.target.querySelector('summary').textContent = ev.target.open ? 'Skjul posteringer' : 'Vis posteringer';
+  }, true);
+
   // Formularer med data-bekraeft spørger, før de sendes (fx "Afbryd forbindelsen til banken?")
   document.addEventListener('submit', ev => {
     const f = ev.target.closest('form[data-bekraeft]');
