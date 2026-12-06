@@ -242,6 +242,48 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .grid.bank-poster td.modpart { min-width: 9rem; max-width: 16rem; white-space: normal; }
 .grid.bank-poster td.type { max-width: 12rem; white-space: normal; }
 .grid.bank-poster tr.bank-detail pre { margin: 0; font-size: .8rem; line-height: 1.35; white-space: pre; overflow: auto; max-height: 22rem; max-width: min(52rem, calc(100vw - 180px)); }
+/* Grøn/gul firkant: genkendt betaling på budgetkontoen (grøn = forventet beløb, gul = andet beløb) */
+.mflag { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: 1px; border-radius: 1px; border: 1px solid rgba(0,0,0,.35); }
+.mflag.gron { background: #1f9d3a; }
+.mflag.gul { background: #f2b600; }
+.tag-budget { display: inline-block; font-size: .75rem; font-weight: 600; background: #fff; color: var(--navy); border-radius: 3px; padding: 0 .35rem; vertical-align: 2px; }
+.bank-indst { width: fit-content; max-width: 100%; }
+.bank-indst > summary { list-style: none; cursor: pointer; }
+.bank-indst > summary::-webkit-details-marker { display: none; }
+.bank-indst > summary h2::after { content: ' ▸'; font-size: .8em; }
+.bank-indst[open] > summary h2::after { content: ' ▾'; }
+.bank-indst p, .bank-indst form { margin: .3rem 6px .5rem; }
+.bank-indst-tabel { margin-bottom: .5rem; }
+.bank-indst-tabel th { font-size: .8rem; color: var(--navy-muted); font-weight: 600; text-align: left; }
+.bank-indst-tabel input:not([type=radio]) { font: inherit; padding: .15rem .35rem; border: 1px solid #c3c8d4; border-radius: 3px; width: 13rem; max-width: 40vw; }
+.bank-indst-tabel input.orden { width: 4.5rem; }
+.bank-indst-tabel td.center { text-align: center; }
+.bank-hent { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.bank-hent .hint { margin: 0; }
+/* Bankposteringer i postdialogen */
+.match { border-top: 1px solid #d6dae4; margin-top: .6rem; padding-top: .4rem; display: flex; flex-direction: column; gap: .4rem; }
+.match h4 { margin: .2rem 0 0; }
+.match .hint { margin: 0; }
+.dlg label.check { flex-direction: row; align-items: center; gap: .4rem; color: #333; }
+.dlg label.check input { width: auto; }
+.match-hist { overflow-x: auto; }
+.match-hist-tabel { font-size: .8rem; border-collapse: collapse; }
+.match-hist-tabel th, .match-hist-tabel td { padding: 1px 5px; border-bottom: 1px solid #eceef3; }
+.match-hist-tabel tbody th { text-align: left; white-space: nowrap; color: #555; font-weight: 600; }
+.match-regler { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.match-regler input { width: 12rem !important; padding: .2rem .4rem !important; }
+.chip { display: inline-flex; align-items: center; gap: .2rem; background: #e8eeff; color: var(--navy); border-radius: 99px; padding: 0 .2rem 0 .55rem; font-size: .85rem; }
+.chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 .2rem; }
+.match-filter { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+.match-filter input[type=search] { width: 16rem; }
+.match-liste { max-height: 18rem; overflow-y: auto; border: 1px solid #e1e5ee; border-radius: 4px; }
+.match-tabel { width: 100%; font-size: .85rem; border-collapse: collapse; }
+.match-tabel td { padding: 2px 6px; border-bottom: 1px solid #eceef3; vertical-align: top; white-space: nowrap; }
+.match-tabel td.tekst { white-space: normal; width: 100%; }
+.match-tabel td input { width: auto; }
+.match-tabel tr.valgt td { background: #eef7ef; }
+.match-tabel td.pos { color: #1d7f52; }
+.match-liste > p { padding: .4rem .6rem; }
 .bank-raw { margin: 0 6px; }
 .bank-raw > summary { list-style: none; display: inline-block; margin: .2rem 0 .5rem; background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
 .bank-raw > summary::-webkit-details-marker { display: none; }

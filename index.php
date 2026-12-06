@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/bank.php';
+require __DIR__ . '/lib/match.php';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -25,6 +26,12 @@ $kTo = $k0 + 11;
 $D = load_data($kFrom, $kTo, $k0, $visInaktive);
 $months = $D['months'];
 
+// Bankdata: hent igen hvis over en time gamle, og find hvilke budgetposter der er genkendt som betalt
+if (in_array($page, [1, 2], true)) eb_sync_if_stale(3600);
+$MS = in_array($page, [1, 2], true) ? match_status(min($kFrom, $k0), $kTo) : [];
+$MV = $MS ? match_variabel() : [];
+$bankSaldoMulig = eb_config() !== null && !empty(eb_load('bank.json')['session_id']) && budgetkonto_nr() !== null;
+
 // ---------------------------------------------------------------- hjælpere til visning
 
 function money(?int $v, bool $blankZero = false): string
@@ -39,13 +46,15 @@ function cls_neg(?int $v): string
     return $v !== null && $v < 0 ? ' neg' : '';
 }
 
-/** Celle med et postbeløb. Tryk = afstem. */
-function post_cell(?array $p, int $k, int $k0): string
+/** Celle med et postbeløb. Tryk = afstem. Grøn/gul firkant = genkendt betaling på budgetkontoen. */
+function post_cell(?array $p, int $k, int $k0, int $defId = 0): string
 {
-    if (!$p) return '<td class="num cell' . ($k === $k0 ? ' cur' : '') . '"></td>';
+    global $MS, $MV;
+    $flag = $defId ? match_flag($MS[$defId][$k] ?? null, $p['b'] ?? 0, isset($MV[$defId])) : '';
+    if (!$p) return '<td class="num cell' . ($k === $k0 ? ' cur' : '') . '">' . $flag . '</td>';
     $c = 'num cell amt' . ($p['a'] ? ' afstemt' : '') . ($k < $k0 ? ' past' : '') . ($k === $k0 ? ' cur' : '') . cls_neg($p['b']);
     $title = $p['a'] ? 'Afstemt – tryk for at fjerne afstemning' : 'Tryk for at afstemme';
-    return '<td class="' . $c . '" data-post="' . $p['id'] . '" title="' . $title . '">' . money($p['b'], !$p['a']) . '</td>';
+    return '<td class="' . $c . '" data-post="' . $p['id'] . '" title="' . $title . '">' . $flag . money($p['b'], !$p['a']) . '</td>';
 }
 
 /** Redigerbart beløb (løn, banksaldo, kontofelter). */
@@ -111,7 +120,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 </header>
 
 <main id="main" data-csrf="<?= h($_SESSION['csrf']) ?>">
-<script type="application/json" id="data"><?= json_encode(['months' => $monthsJs, 'defs' => $defsJs, 'konti' => $kontiJs, 'k0' => $k0], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="application/json" id="data"><?= json_encode(['months' => $monthsJs, 'defs' => $defsJs, 'konti' => $kontiJs, 'k0' => $k0,
+    'bank' => ['saldo' => $bankSaldoMulig, 'match' => bank_tables_ok() && eb_config() !== null]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 
 <?php if ($page === 1):
     $s0 = $D['saldo'][$k0] ?? ['Loen1' => 0, 'Loen2' => 0, 'Saldo' => 0];
@@ -151,7 +161,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
             if ($d['Header']): ?>
               <tr class="header"><td colspan="2" class="desc" data-def="<?= (int)$d['ID'] ?>"><?= h($d['Beskrivelse']) ?></td></tr>
             <?php else: ?>
-              <tr><td class="desc" data-def="<?= (int)$d['ID'] ?>"><?= h($d['Beskrivelse']) ?></td><?= post_cell($p, $k0, $k0) ?></tr>
+              <tr><td class="desc" data-def="<?= (int)$d['ID'] ?>"><?= h($d['Beskrivelse']) ?></td><?= post_cell($p, $k0, $k0, (int)$d['ID']) ?></tr>
             <?php endif;
         endforeach; ?>
         <tr class="sum"><td>I alt</td><td class="num"><?= kr($D['sumMonth'][$k0] ?? 0) ?></td></tr>
@@ -218,7 +228,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <tr class="post<?= $d['Aktiv'] ? '' : ' inaktiv' ?>">
           <td class="sticky desc" data-def="<?= $id ?>"><?= h($d['Beskrivelse']) ?></td>
           <td class="num prmd<?= cls_neg($D['prMd'][$id] ?? 0) ?>"><?= money($D['prMd'][$id] ?? 0) ?></td>
-          <?php foreach ($months as $k) echo post_cell($D['posts'][$id][$k] ?? null, $k, $k0); ?>
+          <?php foreach ($months as $k) echo post_cell($D['posts'][$id][$k] ?? null, $k, $k0, $id); ?>
           <td class="num total<?= cls_neg($D['tot12'][$id] ?? 0) ?>"><?= money($D['tot12'][$id] ?? 0) ?></td>
         </tr>
       <?php endif; ?>
@@ -456,10 +466,41 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <p class="bank-msg fejl">⚠ Kunne ikke hente bankdata: <?= h($ov['fejl']) ?><?php if (!empty($ov['udloebet'])): ?> – samtykket er sandsynligvis udløbet. Tryk på "Forny forbindelse".<?php endif; ?></p>
     <?php endif; ?>
 
+    <?php
+    // Dine navne og rækkefølge (tabellen BankKonto), ellers bankens rækkefølge og navne
+    $bankTabeller = bank_tables_ok();
+    $ov['konti'] = $bankTabeller ? bankkonti_sorter($ov['konti']) : array_map(fn($k) => $k + ['visnavn' => $k['navn'], 'budgetkonto' => false], $ov['konti']);
+    ?>
+    <?php if ($bankTabeller && $ov['konti']): ?>
+      <details class="card bank-indst"<?= budgetkonto_nr() === null ? ' open' : '' ?>>
+        <summary><h2>Kontoindstillinger</h2></summary>
+        <?php if (budgetkonto_nr() === null): ?><p class="small">Vælg hvilken konto der er budgetkontoen. Den bruges til "Aktuel banksaldo" og til at genkende betalte budgetposter.</p><?php endif; ?>
+        <form data-bankkonti>
+          <div class="scroll">
+          <table class="kv bank-indst-tabel">
+            <thead><tr><th>Kontonummer</th><th>Bankens navn</th><th>Dit navn</th><th>Rækkefølge</th><th>Budgetkonto</th></tr></thead>
+            <tbody>
+            <?php foreach ($ov['konti'] as $i => $k): ?>
+              <tr data-nr="<?= h($k['nummer']) ?>">
+                <td><?= h($k['nummer']) ?></td>
+                <td><?= h($k['navn']) ?></td>
+                <td><input name="navn" maxlength="50" value="<?= h($k['visnavn'] !== $k['navn'] ? $k['visnavn'] : '') ?>" placeholder="<?= h($k['navn']) ?>"></td>
+                <td><input name="orden" type="number" step="1" value="<?= ($i + 1) * 10 ?>" class="orden"></td>
+                <td class="center"><input type="radio" name="budget" value="<?= h($k['nummer']) ?>"<?= $k['budgetkonto'] ? ' checked' : '' ?> aria-label="Budgetkonto"></td>
+              </tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table>
+          </div>
+          <button class="btn primary">Gem kontoindstillinger</button>
+        </form>
+      </details>
+    <?php endif; ?>
+
     <?php foreach ($ov['konti'] as $k): $main = eb_main_balance($k['saldi']); ?>
       <section class="card bank-konto">
         <div class="bank-head">
-          <div><h2><?= h($k['navn']) ?></h2><span class="small"><?= h($k['nummer']) ?></span></div>
+          <div><h2><?= h($k['visnavn']) ?><?php if ($k['budgetkonto']): ?> <span class="tag-budget">Budgetkonto</span><?php endif; ?></h2><span class="small"><?= h($k['nummer']) ?><?= $k['visnavn'] !== $k['navn'] ? ' · ' . h($k['navn']) : '' ?></span></div>
           <?php if ($main): ?><div class="bank-saldo"><span class="small"><?= h($main['navn'] ?: 'Saldo') ?></span><b class="<?= $main['beloeb'] < 0 ? 'neg' : '' ?>"><?= $kr2($main['beloeb']) ?> <?= h($k['valuta']) ?></b></div><?php endif; ?>
         </div>
         <?php if (count($k['saldi']) > 1): ?>
@@ -475,6 +516,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
               <option value="denne">Denne måned</option>
               <option value="forrige">Forrige måned</option>
               <option value="90">Seneste <?= EB_TX_DAYS ?> dage</option>
+              <option value="alle">Alle hentede</option>
             </select>
             <select data-bf="retning" aria-label="Ind eller ud">
               <option value="">Ind og ud</option>
@@ -536,6 +578,10 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   <form method="dialog" class="dlg">
     <h3 data-title></h3>
     <label>Beløb (kr.)<input name="beloeb" inputmode="decimal" autocomplete="off" required></label>
+    <div class="bank-hent" hidden>
+      <button type="button" class="btn" data-hent-saldo>Hent fra banken</button>
+      <span class="hint" data-hent-info></span>
+    </div>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
   </form>
@@ -571,6 +617,23 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       </div>
       <div class="months" data-def></div>
       <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($k0)) ?>–<?= h(k_label($k0 + 11)) ?>). Afstemte poster beholder deres afstemning.</p>
+      <?php /* Bankposteringer: udfyldes af app.js via api.php?action=match_data */ ?>
+      <div class="match" data-match hidden>
+        <h4>Bankposteringer på budgetkontoen</h4>
+        <p class="hint" data-match-info></p>
+        <div class="match-hist" data-match-hist></div>
+        <label class="check"><input type="checkbox" name="variabel"> Variabelt beløb – vis altid grøn, når der er genkendt en betaling i måneden</label>
+        <div class="match-regler">
+          <span class="hint">Genkendes på tekst, der indeholder:</span>
+          <span data-match-regler></span>
+          <input name="nyregel" placeholder="Tilføj tekst…" autocomplete="off"><button type="button" class="btn" data-regel-tilfoej>Tilføj</button>
+        </div>
+        <div class="match-filter">
+          <input type="search" name="matchsog" placeholder="Søg i posteringer…" autocomplete="off">
+          <label class="check"><input type="checkbox" name="matchalle"> Vis også posteringer, der hører til andre poster</label>
+        </div>
+        <div class="match-liste" data-match-liste></div>
+      </div>
     </div>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
