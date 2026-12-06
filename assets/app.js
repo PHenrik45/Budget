@@ -613,6 +613,30 @@
     if (t.matches?.('.bank-raw')) t.querySelector('summary').textContent = t.open ? 'Skjul detaljer' : 'Vis detaljer';
   }, true);
 
+  // ---------------------------------------------------------------- forbrug
+  // Søg butik, vis/skjul købene for en butik, skift konto
+  document.addEventListener('input', ev => {
+    if (!ev.target.matches('[data-fb-sog]')) return;
+    const q = ev.target.value.trim().toLowerCase();
+    let n = 0;
+    document.querySelectorAll('tr.fb-row').forEach(tr => {
+      const ok = !q || tr.dataset.sog.includes(q);
+      tr.hidden = !ok;
+      if (ok) n++;
+      const d = document.querySelector(`tr.fb-detail[data-for="${tr.dataset.i}"]`);
+      if (d && !ok) d.hidden = true;
+    });
+    const empty = document.querySelector('tr.fb-empty');
+    if (empty) empty.hidden = n > 0;
+  });
+  document.addEventListener('click', ev => {
+    const tr = ev.target.closest('tr.fb-row');
+    if (!tr) return;
+    const d = document.querySelector(`tr.fb-detail[data-for="${tr.dataset.i}"]`);
+    if (d) { d.hidden = !d.hidden; tr.classList.toggle('aaben', !d.hidden); }
+  });
+  document.addEventListener('change', ev => { if (ev.target.matches('select[data-autosubmit]')) ev.target.form.submit(); });
+
   // Bank-siden: gem kontoindstillinger (navn, rækkefølge, budgetkonto) og genindlæs
   document.addEventListener('submit', async ev => {
     const f = ev.target.closest('form[data-bankkonti]');

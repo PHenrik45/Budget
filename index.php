@@ -4,6 +4,7 @@ require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/bank.php';
 require __DIR__ . '/lib/match.php';
+require __DIR__ . '/lib/forbrug.php';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -12,7 +13,7 @@ require_access();
 start_session();
 
 $page = (int)($_GET['P'] ?? 1);
-if (!in_array($page, [1, 2, 3, 4, 5, 6], true)) $page = 1;
+if (!in_array($page, [1, 2, 3, 4, 5, 6, 7], true)) $page = 1;
 $tilbage = (int)($_GET['t'] ?? 12);   // Trends: antal måneder tilbage
 if (!in_array($tilbage, [12, 24], true)) $tilbage = 12;
 $hist = (int)($_GET['h'] ?? 0);
@@ -84,7 +85,7 @@ foreach ($D['konti'] as $kd) {
     ];
 }
 
-$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends', 5 => 'Prep', 6 => 'Bank'];
+$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends', 5 => 'Prep', 6 => 'Bank', 7 => 'Forbrug'];
 $v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css') . (string)@filemtime(__DIR__ . '/assets/trends.js');
 $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $page, 'h' => $hist ?: null, 'inaktive' => $visInaktive ? 1 : null], $p), fn($x) => $x !== null));
 ?>
@@ -569,6 +570,76 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         </details>
       </section>
     <?php endforeach; ?>
+  <?php endif; ?>
+<?php endif; ?>
+
+<?php if ($page === 7):
+    // Forbrug: udgifter pr. butik på en konto (fra de gemte bankposteringer)
+    $fbKonti = bank_tables_ok() ? bankkonti_meta() : [];
+    uasort($fbKonti, fn($a, $b) => (int)$a['Orden'] <=> (int)$b['Orden']);
+    $fbKonto = (string)($_GET['konto'] ?? '');
+    if (!isset($fbKonti[$fbKonto])) $fbKonto = budgetkonto_nr() ?? (string)(array_key_first($fbKonti) ?? '');
+    $fbDage = (int)($_GET['per'] ?? 30);
+    if (!isset(FORBRUG_PERIODER[$fbDage])) $fbDage = 30;
+    $fbKr = fn(float $v) => number_format($v, 0, ',', '.');
+?>
+  <?php if (!bank_tables_ok()): ?>
+    <p class="hint">Forbrugsanalysen bruger de gemte bankposteringer og kræver bank-tabellerne i config.php (se Bank).</p>
+  <?php elseif (!$fbKonti): ?>
+    <p class="hint">Der er endnu ingen bankkonti. Forbind til banken på Bank-siden og tryk Opdater.</p>
+  <?php else:
+    $fb = forbrug_data($fbKonto, $fbDage);
+    $maxSum = $fb['butikker'] ? $fb['butikker'][0]['sum'] : 0;
+    $fbUrl = fn(array $p) => '?' . http_build_query(array_merge(['P' => 7, 'konto' => $fbKonto, 'per' => $fbDage], $p));
+  ?>
+    <div class="toolbar">
+      <form method="get" class="fb-konto">
+        <input type="hidden" name="P" value="7"><input type="hidden" name="per" value="<?= $fbDage ?>">
+        <label class="check">Konto
+          <select name="konto" data-autosubmit>
+            <?php foreach ($fbKonti as $nr => $m): ?><option value="<?= h($nr) ?>"<?= $nr === $fbKonto ? ' selected' : '' ?>><?= h($m['Navn'] !== '' ? $m['Navn'] : $nr) ?></option><?php endforeach; ?>
+          </select>
+        </label>
+      </form>
+      <div class="seg" role="group" aria-label="Periode">
+        <span class="seg-label">Periode:</span>
+        <?php foreach (FORBRUG_PERIODER as $d => $navn): ?><a href="<?= h($fbUrl(['per' => $d])) ?>" class="<?= $d === $fbDage ? 'active' : '' ?>"><?= h($navn) ?></a><?php endforeach; ?>
+      </div>
+      <input type="search" class="search" placeholder="Søg butik…" data-fb-sog aria-label="Søg butik">
+    </div>
+    <p class="hint">
+      <?= h(date('d.m.Y', strtotime($fb['fra']))) ?>–<?= h(date('d.m.Y', strtotime($fb['til']))) ?>. Kun udgifter (bogførte). Tryk på en butik for at se købene.
+      <?php if ($fb['foerste'] && $fb['foerste'] > $fb['fra']): ?><b>Der er kun gemt posteringer fra <?= h(date('d.m.Y', strtotime($fb['foerste']))) ?>.</b><?php endif; ?>
+    </p>
+
+    <div class="fb-tal">
+      <div class="card"><span class="small">Forbrug i alt</span><b><?= $fbKr($fb['total']) ?> kr.</b></div>
+      <div class="card"><span class="small">Køb</span><b><?= $fb['antal'] ?></b></div>
+      <div class="card"><span class="small">Butikker</span><b><?= count($fb['butikker']) ?></b></div>
+      <div class="card"><span class="small">Gns. pr. dag</span><b><?= $fbKr($fb['total'] / $fbDage) ?> kr.</b></div>
+    </div>
+
+    <div class="scroll">
+    <table class="grid fb-tabel">
+      <thead><tr><th class="sticky">Butik</th><th class="num">Køb</th><th class="num">Forbrug</th><th class="num">Andel</th><th class="num">Gns. pr. køb</th></tr></thead>
+      <tbody>
+      <?php foreach ($fb['butikker'] as $i => $b): $andel = $fb['total'] > 0 ? $b['sum'] / $fb['total'] * 100 : 0; ?>
+        <tr class="fb-row" data-sog="<?= h(mb_strtolower($b['navn'])) ?>" data-i="<?= $i ?>" title="Tryk for at se købene">
+          <td class="sticky"><?= h($b['navn']) ?></td>
+          <td class="cell num"><?= $b['antal'] ?></td>
+          <td class="cell num fb-bar" style="--w: <?= $maxSum > 0 ? round($b['sum'] / $maxSum * 100, 1) : 0 ?>%"><span><?= $fbKr($b['sum']) ?></span></td>
+          <td class="cell num"><?= number_format($andel, 1, ',', '.') ?> %</td>
+          <td class="cell num"><?= $fbKr($b['sum'] / $b['antal']) ?></td>
+        </tr>
+        <tr class="fb-detail" data-for="<?= $i ?>" hidden><td class="sticky"></td><td class="cell" colspan="4">
+          <div class="fb-koeb-ramme"><table class="fb-koeb"><?php foreach ($b['poster'] as $p): ?><tr><td><?= h(date('d.m.Y', strtotime($p['dato']))) ?></td><td><?= h($p['tekst']) ?></td><td class="num"><?= number_format($p['beloeb'], 2, ',', '.') ?></td></tr><?php endforeach; ?></table></div>
+        </td></tr>
+      <?php endforeach; ?>
+      <?php if (!$fb['butikker']): ?><tr><td class="sticky"></td><td class="cell" colspan="4">Ingen udgifter i perioden.</td></tr><?php endif; ?>
+      <tr class="fb-empty" hidden><td class="sticky"></td><td class="cell" colspan="4">Ingen butikker matcher søgningen.</td></tr>
+      </tbody>
+    </table>
+    </div>
   <?php endif; ?>
 <?php endif; ?>
 </main>
