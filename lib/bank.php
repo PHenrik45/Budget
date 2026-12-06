@@ -1,0 +1,273 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * Bankdata via Enable Banking (PSD2 kontoinformation).
+ *
+ * Opsætning i config.php:
+ *   'enablebanking' => [
+ *       'app_id'   => '<Application ID fra Enable Bankings kontrolpanel>',
+ *       'key_file' => 'Cert/<Application ID>.pem',   // relativ til sidens mappe eller fuld sti
+ *       'bank'     => 'Jyske Bank',                  // valgfri, standard Jyske Bank
+ *       'country'  => 'DK',                          // valgfri, standard DK
+ *   ],
+ *
+ * Forbindelsen (session-ID og konti) gemmes i data/bank.json, og hentede data caches kort tid i
+ * data/bank_cache.json. Mappen data/ er spærret for webadgang og ligger ikke i git.
+ */
+
+const EB_API = 'https://api.enablebanking.com';
+const EB_CACHE_SECONDS = 600;          // hentede saldi og posteringer genbruges i 10 minutter
+const EB_TX_DAYS = 90;                 // posteringer så langt tilbage
+
+function eb_config(): ?array
+{
+    $c = config()['enablebanking'] ?? null;
+    if (!is_array($c) || empty($c['app_id']) || empty($c['key_file'])) return null;
+    $file = (string)$c['key_file'];
+    if ($file[0] !== '/') $file = dirname(__DIR__) . '/' . $file;
+    return [
+        'app_id' => (string)$c['app_id'],
+        'key_file' => $file,
+        'bank' => (string)($c['bank'] ?? 'Jyske Bank'),
+        'country' => (string)($c['country'] ?? 'DK'),
+        'api' => rtrim((string)($c['api_url'] ?? EB_API), '/'),
+    ];
+}
+
+function eb_data_file(string $name): string
+{
+    $dir = dirname(__DIR__) . '/data';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    return $dir . '/' . $name;
+}
+
+function eb_load(string $name): array
+{
+    $f = eb_data_file($name);
+    if (!is_file($f)) return [];
+    $d = json_decode((string)file_get_contents($f), true);
+    return is_array($d) ? $d : [];
+}
+
+function eb_save(string $name, array $data): void
+{
+    $f = eb_data_file($name);
+    if (file_put_contents($f, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX) === false) {
+        throw new RuntimeException('Kunne ikke gemme ' . $name . ' i mappen data/. Tjek at mappen findes og er skrivbar.');
+    }
+    @chmod($f, 0600);
+}
+
+function b64url(string $s): string
+{
+    return rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
+}
+
+/** JWT signeret med applikationens private nøgle (RS256), gyldig i en time. */
+function eb_jwt(array $c): string
+{
+    if (!function_exists('openssl_sign')) throw new RuntimeException('PHP-udvidelsen openssl mangler på serveren.');
+    if (!is_readable($c['key_file'])) throw new RuntimeException('Den private nøgle kan ikke læses: ' . basename($c['key_file']));
+    $key = openssl_pkey_get_private((string)file_get_contents($c['key_file']));
+    if (!$key) throw new RuntimeException('Den private nøgle er ugyldig.');
+    $iat = time();
+    $head = b64url(json_encode(['typ' => 'JWT', 'alg' => 'RS256', 'kid' => $c['app_id']]));
+    $body = b64url(json_encode(['iss' => 'enablebanking.com', 'aud' => 'api.enablebanking.com', 'iat' => $iat, 'exp' => $iat + 3600]));
+    if (!openssl_sign("$head.$body", $sig, $key, OPENSSL_ALGO_SHA256)) throw new RuntimeException('Kunne ikke signere adgangstoken.');
+    return "$head.$body." . b64url($sig);
+}
+
+/** Kald til Enable Banking. Brugerens IP og browser sendes med, så banken ved, at brugeren selv er til stede. */
+function eb_request(string $method, string $path, ?array $body = null, array $query = []): array
+{
+    $c = eb_config() ?? throw new RuntimeException('Enable Banking er ikke sat op i config.php.');
+    $url = $c['api'] . $path . ($query ? '?' . http_build_query($query) : '');
+    $headers = [
+        'Authorization: Bearer ' . eb_jwt($c),
+        'Accept: application/json',
+        'Psu-Ip-Address: ' . client_ip(),
+        'Psu-User-Agent: ' . substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'Budget'), 0, 250),
+    ];
+    $payload = $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($payload !== null) $headers[] = 'Content-Type: application/json';
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 40,
+        ]);
+        if ($payload !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+        $raw = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) throw new RuntimeException('Ingen forbindelse til Enable Banking: ' . $err);
+    } else {
+        $ctx = stream_context_create(['http' => [
+            'method' => $method, 'header' => implode("\r\n", $headers), 'content' => $payload ?? '',
+            'ignore_errors' => true, 'timeout' => 40,
+        ]]);
+        $raw = @file_get_contents($url, false, $ctx);
+        if ($raw === false) throw new RuntimeException('Ingen forbindelse til Enable Banking.');
+        preg_match('#HTTP/\S+\s+(\d+)#', $http_response_header[0] ?? '', $m);
+        $status = (int)($m[1] ?? 0);
+    }
+    $data = json_decode((string)$raw, true);
+    if ($status < 200 || $status >= 300) {
+        $msg = is_array($data) ? ($data['message'] ?? $data['error'] ?? '') : '';
+        if (is_array($msg)) $msg = json_encode($msg, JSON_UNESCAPED_UNICODE);
+        throw new RuntimeException('Enable Banking svarede ' . $status . ($msg !== '' ? ': ' . $msg : ''), $status);
+    }
+    return is_array($data) ? $data : [];
+}
+
+/** Starter godkendelse hos banken. Returnerer adressen, brugeren skal sendes videre til. */
+function eb_start(string $redirectUrl): string
+{
+    $c = eb_config() ?? throw new RuntimeException('Enable Banking er ikke sat op i config.php.');
+    // Brug bankens længste tilladte samtykke, dog højst 180 dage
+    $days = 180;
+    try {
+        foreach (eb_request('GET', '/aspsps', null, ['country' => $c['country'], 'psu_type' => 'personal'])['aspsps'] ?? [] as $a) {
+            if (strcasecmp((string)$a['name'], $c['bank']) === 0 && !empty($a['maximum_consent_validity'])) {
+                $days = max(1, min($days, intdiv((int)$a['maximum_consent_validity'], 86400)));
+            }
+        }
+    } catch (RuntimeException) {
+        $days = 90;
+    }
+    $state = bin2hex(random_bytes(16));
+    $_SESSION['eb_state'] = $state;
+    $res = eb_request('POST', '/auth', [
+        'access' => ['valid_until' => gmdate('Y-m-d\TH:i:s\Z', time() + $days * 86400)],
+        'aspsp' => ['name' => $c['bank'], 'country' => $c['country']],
+        'state' => $state,
+        'redirect_url' => $redirectUrl,
+        'psu_type' => 'personal',
+        'language' => 'da',
+    ]);
+    if (empty($res['url'])) throw new RuntimeException('Enable Banking returnerede ingen adresse til banken.');
+    return (string)$res['url'];
+}
+
+/** Afslutter godkendelsen med koden fra banken og gemmer forbindelsen. */
+function eb_finish(string $code): array
+{
+    $res = eb_request('POST', '/sessions', ['code' => $code]);
+    if (empty($res['session_id'])) throw new RuntimeException('Enable Banking returnerede ingen session.');
+    $konti = [];
+    foreach ($res['accounts'] ?? [] as $a) {
+        $konti[] = [
+            'uid' => (string)$a['uid'],
+            'navn' => (string)($a['name'] ?? $a['product'] ?? $a['details'] ?? 'Konto'),
+            'nummer' => eb_account_number($a),
+            'valuta' => (string)($a['currency'] ?? 'DKK'),
+        ];
+    }
+    $state = [
+        'session_id' => (string)$res['session_id'],
+        'gyldig_til' => (string)($res['access']['valid_until'] ?? ''),
+        'bank' => (string)($res['aspsp']['name'] ?? ''),
+        'konti' => $konti,
+        'oprettet' => date('c'),
+    ];
+    eb_save('bank.json', $state);
+    eb_save('bank_cache.json', []);
+    return $state;
+}
+
+function eb_account_number(array $a): string
+{
+    if (!empty($a['account_id']['iban'])) return (string)$a['account_id']['iban'];
+    foreach ($a['all_account_ids'] ?? [] as $id) if (!empty($id['identification'])) return (string)$id['identification'];
+    return (string)($a['account_id']['other']['identification'] ?? '');
+}
+
+/** Afbryder forbindelsen hos Enable Banking og glemmer den lokalt. */
+function eb_disconnect(): void
+{
+    $s = eb_load('bank.json');
+    if (!empty($s['session_id'])) {
+        try { eb_request('DELETE', '/sessions/' . rawurlencode($s['session_id'])); } catch (RuntimeException) { /* allerede udløbet */ }
+    }
+    eb_save('bank.json', []);
+    eb_save('bank_cache.json', []);
+}
+
+/** Beløb fra API'et ("123.45") som kroner med fortegn ud fra CRDT/DBIT. */
+function eb_amount(array $amount, ?string $indicator = null): float
+{
+    $v = (float)($amount['amount'] ?? 0);
+    if ($indicator === 'DBIT' && $v > 0) $v = -$v;
+    return $v;
+}
+
+/**
+ * Henter saldi og posteringer for alle tilknyttede konti (eller fra cachen, hvis de er under 10 minutter gamle).
+ * Returnerer ['hentet' => tidspunkt, 'konti' => [...], 'fejl' => tekst|null]
+ */
+function eb_overview(bool $force = false): array
+{
+    $s = eb_load('bank.json');
+    if (empty($s['session_id'])) return ['konti' => [], 'hentet' => null, 'fejl' => null];
+    $cache = eb_load('bank_cache.json');
+    if (!$force && !empty($cache['hentet']) && time() - strtotime($cache['hentet']) < EB_CACHE_SECONDS) return $cache;
+
+    $out = ['hentet' => date('c'), 'konti' => [], 'fejl' => null];
+    try {
+        foreach ($s['konti'] as $k) {
+            $saldi = [];
+            foreach (eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/balances')['balances'] ?? [] as $b) {
+                $saldi[] = ['type' => (string)($b['balance_type'] ?? ''), 'navn' => (string)($b['name'] ?? ''),
+                    'beloeb' => eb_amount($b['balance_amount'] ?? []), 'dato' => (string)($b['reference_date'] ?? $b['last_change_date_time'] ?? '')];
+            }
+            $poster = [];
+            $query = ['date_from' => date('Y-m-d', strtotime('-' . EB_TX_DAYS . ' days'))];
+            for ($side = 0; $side < 20; $side++) {
+                $r = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/transactions', null, $query);
+                foreach ($r['transactions'] ?? [] as $t) $poster[] = eb_transaction($t);
+                if (empty($r['continuation_key'])) break;
+                $query['continuation_key'] = $r['continuation_key'];
+            }
+            usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
+            $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
+        }
+    } catch (RuntimeException $e) {
+        // 401/403/422 betyder typisk, at samtykket er udløbet eller tilbagekaldt
+        $out['fejl'] = $e->getMessage();
+        if (in_array($e->getCode(), [401, 403], true)) $out['udloebet'] = true;
+        // Vis de seneste gemte tal sammen med fejlen, hvis der er nogen
+        if (!empty($cache['konti'])) return array_merge($cache, ['fejl' => $out['fejl'], 'udloebet' => $out['udloebet'] ?? false]);
+    }
+    eb_save('bank_cache.json', $out);
+    return $out;
+}
+
+function eb_transaction(array $t): array
+{
+    $ind = $t['credit_debit_indicator'] ?? null;
+    $modpart = $ind === 'DBIT' ? ($t['creditor']['name'] ?? '') : ($t['debtor']['name'] ?? '');
+    $tekst = trim(implode(' ', array_filter(array_map('strval', $t['remittance_information'] ?? []))));
+    if ($tekst === '') $tekst = (string)($modpart ?: ($t['note'] ?? $t['bank_transaction_code']['description'] ?? ''));
+    return [
+        'dato' => (string)($t['booking_date'] ?? $t['value_date'] ?? $t['transaction_date'] ?? ''),
+        'tekst' => $tekst,
+        'modpart' => (string)$modpart,
+        'beloeb' => eb_amount($t['transaction_amount'] ?? [], $ind),
+        'saldo' => isset($t['balance_after_transaction']['amount']) ? (float)$t['balance_after_transaction']['amount'] : null,
+        'status' => (string)($t['status'] ?? ''),
+    ];
+}
+
+/** Den mest relevante saldo for en konto: bogført eller disponibel, i den rækkefølge. */
+function eb_main_balance(array $saldi): ?array
+{
+    foreach (['CLBD', 'ITBD', 'XPCD', 'CLAV', 'ITAV', 'OPBD', 'OTHR', 'INFO'] as $type) {
+        foreach ($saldi as $s) if ($s['type'] === $type) return $s;
+    }
+    return $saldi[0] ?? null;
+}

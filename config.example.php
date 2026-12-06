@@ -32,4 +32,13 @@ return [
     // 'budgetnr'   => 1,      // hvilket budget (BudgetNr) der vises. Standard: det laveste i Def.
     // 'ip_kontrol' => false,  // slå IP-kontrollen fra
     // 'minimum_saldo' => 500, // laveste 'Saldo før konti' i de 12 måneder
+
+    // Bankdata via Enable Banking (menupunktet Bank). Udelad for at slå det fra.
+    // Redirect-URL i applikationen hos Enable Banking: https://<domæne>/<sti>/bank.php
+    // 'enablebanking' => [
+    //     'app_id'   => '<Application ID>',
+    //     'key_file' => 'Cert/<Application ID>.pem',   // relativ til sidens mappe eller fuld sti
+    //     'bank'     => 'Jyske Bank',                  // valgfri
+    //     'country'  => 'DK',                          // valgfri
+    // ],
 ];

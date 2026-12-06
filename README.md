@@ -36,5 +36,14 @@ Liste over købte varer med udløbsdato (tabellen `Prep`, sættes op med `'Prep'
 - Sortering ved tryk på kolonneoverskrifterne (huskes i adresselinjen).
 - Filtre: søgning, kategori, status og visning af inaktive varer.
 
+## Bank
+Saldo og posteringer fra banken via [Enable Banking](https://enablebanking.com) (gratis til personlig brug af egne,
+tilknyttede konti i "restricted" produktion).
+- Opsætning: `'enablebanking' => ['app_id' => …, 'key_file' => 'Cert/<app_id>.pem']` i `config.php`.
+  Redirect-URL i applikationen: `…/bank.php`. Applikationen skal aktiveres med "Activate by linking accounts".
+- Den private nøgle lægges i en spærret mappe (fx `Cert/` med `Require all denied`) eller uden for `public_html`.
+- Forbindelsen gemmes i `data/bank.json`, hentede data caches 10 minutter i `data/bank_cache.json` (begge spærret og ikke i git).
+- Samtykket gælder op til 180 dage; derefter fornyes det med MitID via "Forny forbindelse".
+
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.
