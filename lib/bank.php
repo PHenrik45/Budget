@@ -40,6 +40,8 @@ function eb_data_file(string $name): string
 {
     $dir = dirname(__DIR__) . '/data';
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    // Mappen skal altid være spærret for webadgang, også hvis den er slettet og oprettet igen
+    if (!is_file($dir . '/.htaccess')) @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n");
     return $dir . '/' . $name;
 }
 
