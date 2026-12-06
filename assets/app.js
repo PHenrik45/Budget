@@ -428,6 +428,7 @@
       if (ok) { n++; if (b > 0) ind += b; else ud += b; }
     });
     box.querySelector('tr.bank-empty').hidden = n > 0;
+    box.querySelectorAll('tr.bank-detail').forEach(d => d.remove());   // åbne detaljer lukkes ved ny filtrering
     box.querySelector('.bank-sum').textContent = n
       ? `${n} ${n === 1 ? 'postering' : 'posteringer'} · Ind: ${krFmt.format(ind)} · Ud: ${krFmt.format(ud)} · Netto: ${krFmt.format(ind + ud)}`
       : '';
@@ -446,6 +447,21 @@
     const box = ev.target.closest('.bank-poster-box');
     if (box && ev.target.matches('[data-bf]')) applyBankFilter(box);
   });
+  // Tryk på en postering: vis/skjul alle felter, banken sendte for den
+  document.addEventListener('click', ev => {
+    const tr = ev.target.closest('tr.bank-row');
+    if (!tr) return;
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('bank-detail')) { next.remove(); tr.classList.remove('aaben'); return; }
+    const d = document.createElement('tr');
+    d.className = 'bank-detail';
+    const cols = tr.cells.length - 1;
+    d.innerHTML = `<td class="sticky"></td><td class="cell" colspan="${cols}"><pre></pre></td>`;
+    d.querySelector('pre').textContent = tr.dataset.raw || 'Alle felter gemmes først ved næste hentning – tryk på "Opdater".';
+    tr.after(d);
+    tr.classList.add('aaben');
+  });
+
   document.addEventListener('click', ev => {
     const btn = ev.target.closest('[data-bf-nulstil]');
     if (!btn) return;

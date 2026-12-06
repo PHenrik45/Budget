@@ -487,18 +487,28 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
           <p class="bank-sum small" aria-live="polite"></p>
           <div class="scroll">
           <table class="grid bank-poster">
-            <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
+            <?php
+            // Type-kolonnen vises kun, hvis banken udfylder transaktionstypen for mindst én postering
+            $harType = (bool)array_filter($k['poster'], fn($t) => ($t['type'] ?? '') !== '');
+            $antalKol = $harType ? 5 : 4;
+            ?>
+            <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th>Modpart</th><?php if ($harType): ?><th>Type</th><?php endif; ?><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
             <tbody>
-            <?php foreach ($k['poster'] as $t): ?>
+            <?php foreach ($k['poster'] as $t):
+                $raaJson = isset($t['raa']) ? json_encode($t['raa'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+            ?>
               <tr class="bank-row<?= $t['status'] === 'PDNG' ? ' reserveret' : '' ?>" data-dato="<?= h($t['dato']) ?>" data-beloeb="<?= h((string)$t['beloeb']) ?>"
-                  data-sog="<?= h(mb_strtolower($t['tekst'] . ' ' . $t['modpart'])) ?>" data-res="<?= $t['status'] === 'PDNG' ? 1 : 0 ?>">
+                  data-sog="<?= h(mb_strtolower($t['tekst'] . ' ' . $t['modpart'] . ' ' . ($t['type'] ?? ''))) ?>" data-res="<?= $t['status'] === 'PDNG' ? 1 : 0 ?>"
+                  data-raw="<?= h($raaJson) ?>" title="Tryk for at se alle oplysninger om posteringen">
                 <td class="sticky"><?= $t['dato'] ? h(date('d.m.Y', strtotime($t['dato']))) : '' ?></td>
-                <td class="cell tekst" title="<?= h($t['modpart']) ?>"><?= h($t['tekst']) ?><?= $t['status'] === 'PDNG' ? ' <span class="small">(reserveret)</span>' : '' ?></td>
+                <td class="cell tekst"><?= h($t['tekst']) ?><?= $t['status'] === 'PDNG' ? ' <span class="small">(reserveret)</span>' : '' ?></td>
+                <td class="cell modpart"><?= h($t['modpart']) ?></td>
+                <?php if ($harType): ?><td class="cell type"><?= h($t['type'] ?? '') ?></td><?php endif; ?>
                 <td class="cell num<?= $t['beloeb'] < 0 ? ' neg' : '' ?>"><?= $kr2($t['beloeb']) ?></td>
                 <td class="cell num"><?= $t['saldo'] !== null ? $kr2($t['saldo']) : '' ?></td>
               </tr>
             <?php endforeach; ?>
-              <tr class="bank-empty" hidden><td class="sticky"></td><td class="cell" colspan="3">Ingen posteringer matcher.</td></tr>
+              <tr class="bank-empty" hidden><td class="sticky"></td><td class="cell" colspan="<?= $antalKol ?>">Ingen posteringer matcher.</td></tr>
             </tbody>
           </table>
           </div>
