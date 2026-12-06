@@ -12,12 +12,12 @@ declare(strict_types=1);
  *       'country'  => 'DK',                          // valgfri, standard DK
  *   ],
  *
- * Forbindelsen (session-ID og konti) gemmes i data/bank.json, og hentede data caches kort tid i
- * data/bank_cache.json. Mappen data/ er spærret for webadgang og ligger ikke i git.
+ * Forbindelsen (session-ID og konti) gemmes i data/bank.json, og hentede data gemmes i data/bank_cache.json
+ * og hentes automatisk igen én gang om dagen efter kl. 7. Mappen data/ er spærret for webadgang og ligger ikke i git.
  */
 
 const EB_API = 'https://api.enablebanking.com';
-const EB_CACHE_SECONDS = 600;          // hentede saldi og posteringer genbruges i 10 minutter
+const EB_REFRESH_HOUR = 7;             // bankdata hentes automatisk én gang om dagen, første gang efter kl. 7
 const EB_TX_DAYS = 90;                 // posteringer så langt tilbage
 const EB_HISTORY_DAYS = 395;           // første hentning efter ny forbindelse: ca. 13 måneder, hvis banken tillader det
 
@@ -219,8 +219,26 @@ function eb_amount(array $amount, ?string $indicator = null): float
     return $v;
 }
 
+/** Seneste tidspunkt kl. 7 (dansk tid), der er passeret: i dag kl. 7, eller i går kl. 7 hvis klokken er under 7. */
+function eb_refresh_point(): int
+{
+    $tz = new DateTimeZone('Europe/Copenhagen');
+    $nu = new DateTimeImmutable('now', $tz);
+    $punkt = $nu->setTime(EB_REFRESH_HOUR, 0);
+    if ($nu < $punkt) $punkt = $punkt->modify('-1 day');
+    return $punkt->getTimestamp();
+}
+
+/** Om de gemte bankdata er fra efter seneste kl. 7 (eller et forsøg er gjort siden da). */
+function eb_cache_fresh(array $cache): bool
+{
+    $senest = max(strtotime((string)($cache['hentet'] ?? '')) ?: 0, strtotime((string)($cache['forsoegt'] ?? '')) ?: 0);
+    return $senest >= eb_refresh_point();
+}
+
 /**
- * Henter saldi og posteringer for alle tilknyttede konti (eller fra cachen, hvis de er under 10 minutter gamle).
+ * Henter saldi og posteringer for alle tilknyttede konti. Uden $force bruges de gemte data, hvis de er hentet
+ * efter seneste kl. 7, så banken kun kaldes automatisk én gang om dagen. "Opdater" henter altid.
  * Returnerer ['hentet' => tidspunkt, 'konti' => [...], 'fejl' => tekst|null]
  */
 function eb_overview(bool $force = false): array
@@ -228,7 +246,7 @@ function eb_overview(bool $force = false): array
     $s = eb_load('bank.json');
     if (empty($s['session_id'])) return ['konti' => [], 'hentet' => null, 'fejl' => null];
     $cache = eb_load('bank_cache.json');
-    if (!$force && !empty($cache['hentet']) && time() - strtotime($cache['hentet']) < EB_CACHE_SECONDS) return $cache;
+    if (!$force && !empty($cache) && eb_cache_fresh($cache)) return $cache;
 
     $out = ['hentet' => date('c'), 'konti' => [], 'fejl' => null];
     try {
@@ -280,8 +298,15 @@ function eb_overview(bool $force = false): array
         // 401/403/422 betyder typisk, at samtykket er udløbet eller tilbagekaldt
         $out['fejl'] = $e->getMessage();
         if (in_array($e->getCode(), [401, 403], true)) $out['udloebet'] = true;
+        // Forsøget huskes, så en fejl ikke giver nye kald ved hver sidevisning (næste automatiske forsøg: kl. 7)
+        $out['forsoegt'] = date('c');
         // Vis de seneste gemte tal sammen med fejlen, hvis der er nogen
-        if (!empty($cache['konti'])) return array_merge($cache, ['fejl' => $out['fejl'], 'udloebet' => $out['udloebet'] ?? false]);
+        if (!empty($cache['konti'])) {
+            $merged = array_merge($cache, ['fejl' => $out['fejl'], 'udloebet' => $out['udloebet'] ?? false, 'forsoegt' => $out['forsoegt']]);
+            eb_save('bank_cache.json', $merged);
+            return $merged;
+        }
+        $out['hentet'] = null;
     }
     eb_save('bank_cache.json', $out);
     return $out;
@@ -301,14 +326,12 @@ function eb_fetch_transactions(string $uid, int $dage): array
     return $poster;
 }
 
-/** Henter bankdata igen, hvis de er ældre end $sekunder (bruges af Forside og Budget). Fejl ignoreres. */
-function eb_sync_if_stale(int $sekunder = 3600): void
+/** Henter bankdata, hvis dagens automatiske hentning (efter kl. 7) ikke er sket endnu (bruges af Forside og Budget). */
+function eb_sync_if_stale(): void
 {
     if (!eb_config() || empty(eb_load('bank.json')['session_id'])) return;
-    $cache = eb_load('bank_cache.json');
-    if (!empty($cache['hentet']) && time() - strtotime($cache['hentet']) < $sekunder) return;
     try {
-        eb_overview(true);
+        eb_overview();
     } catch (Throwable $e) {
         error_log('Budget bank sync: ' . $e->getMessage());
     }

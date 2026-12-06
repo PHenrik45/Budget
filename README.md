@@ -42,7 +42,7 @@ tilknyttede konti i "restricted" produktion).
 - Opsætning: `'enablebanking' => ['app_id' => …, 'key_file' => 'Cert/<app_id>.pem']` i `config.php`.
   Redirect-URL i applikationen: `…/bank.php`. Applikationen skal aktiveres med "Activate by linking accounts".
 - Den private nøgle lægges i en spærret mappe (fx `Cert/` med `Require all denied`) eller uden for `public_html`.
-- Forbindelsen gemmes i `data/bank.json`, hentede data caches 10 minutter i `data/bank_cache.json` (begge spærret og ikke i git).
+- Forbindelsen gemmes i `data/bank.json`, hentede data gemmes i `data/bank_cache.json` (begge spærret og ikke i git).
 - Samtykket gælder op til 180 dage; derefter fornyes det med MitID via "Forny forbindelse".
 - Posteringer vises pr. konto ved tryk på "Vis posteringer" med seneste måned forvalgt; der kan søges og filtreres på periode, ind/ud og reserverede, og summer vises for det viste.
 - Listen viser modpart (modtager/afsender) og, hvis banken udfylder den, transaktionstype. Tryk på en postering for at se alle felter, banken sendte.
@@ -52,7 +52,8 @@ Kræver tabellerne `BankKonto`, `BankPostering`, `PostMatch`, `PosteringDef` og 
 Uden dem virker resten af siden som før.
 - **Kontoindstillinger** (Bank-siden): eget navn, rækkefølge og hvilken konto der er budgetkontoen.
 - **Bankposteringer gemmes varigt** ved hver hentning. Første hentning efter en ny forbindelse forsøger op til 13 måneder.
-  Forside og Budget henter igen, hvis data er over en time gamle.
+  Bankdata hentes automatisk én gang om dagen (første sidevisning efter kl. 7); "Opdater" på Bank-siden henter med det samme.
+  Et fejlet forsøg gentages heller ikke automatisk før næste morgen.
 - **Aktuel banksaldo**: "Hent fra banken" udfylder budgetkontoens saldo i hele kroner.
 - **Postdialogen**: vælg budgetkontoens posteringer, der hører til posten, se faktisk betalt sidste år og i år, og redigér
   genkendelsesregler (tekst, som posteringens tekst eller modpart skal indeholde). Regler kobler fremtidige posteringer automatisk.
