@@ -61,5 +61,11 @@ Uden dem virker resten af siden som før.
   En udbetaling på −1.190 svarer til en budgetpost på 1.190. Der regnes i hele kroner. Posteringen hører til den budgetmåned,
   dens dato falder i (ny måned fra sidste torsdag).
 
+## Forbrug
+Udgifter på en bankkonto lagt sammen pr. butik over 1 uge, 2 uger, 1 måned, 3 måneder, 6 måneder eller 1 år.
+Bruger de gemte posteringer i `BankPostering` (ingen kald til banken). Kun bogførte udgifter tælles med.
+Butikken er modparten, hvis banken sender den, ellers posteringsteksten renset for kortpræfikser, datoer,
+klokkeslæt, kortnumre og butiksnumre til sidst (se `butik_navn()` i `lib/forbrug.php`).
+
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.

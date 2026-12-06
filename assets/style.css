@@ -289,3 +289,21 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .bank-raw > summary::-webkit-details-marker { display: none; }
 .bank-raw pre { background: #fff; color: #111; font-size: .8rem; line-height: 1.35; padding: .5rem .6rem; margin: 0 0 .5rem; max-height: 28rem; overflow: auto; white-space: pre; max-width: min(56rem, calc(100vw - 60px)); }
 @media (pointer: coarse) { .bank-filter .search, .bank-filter select { font-size: 16px; } }
+
+/* ---- forbrug */
+.fb-konto { margin: 0; }
+.fb-konto select { font: inherit; padding: .15rem .35rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.fb-tal { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .6rem; }
+.fb-tal .card { margin: 0; min-width: 9rem; padding: .4rem .7rem; }
+.fb-tal .card .small { display: block; color: var(--navy-muted); }
+.fb-tal .card b { font-size: 1.2rem; }
+.grid.fb-tabel .sticky { min-width: 14rem; max-width: 22rem; white-space: normal; }
+.grid.fb-tabel tr.fb-row { cursor: pointer; }
+.grid.fb-tabel tr.fb-row:hover td.cell, .grid.fb-tabel tr.fb-row.aaben td.cell { background-color: #eef3ff; }
+/* Søjle bag beløbet: bredde = forbrug i forhold til den største butik */
+.grid.fb-tabel td.fb-bar { min-width: 9rem; background-image: linear-gradient(to left, #b9ccff var(--w), transparent var(--w)); background-repeat: no-repeat; }
+.grid.fb-tabel tr.fb-row:hover td.fb-bar, .grid.fb-tabel tr.fb-row.aaben td.fb-bar { background-color: #eef3ff; }
+.grid.fb-tabel td.fb-bar span { position: relative; font-weight: 600; }
+.fb-koeb-ramme { max-height: 15rem; overflow-y: auto; }
+.fb-koeb { font-size: .85rem; border-collapse: collapse; }
+.fb-koeb td { padding: 0 .6rem 0 0; white-space: nowrap; }
