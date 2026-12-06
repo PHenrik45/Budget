@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/model.php';
+require __DIR__ . '/lib/bank.php';
+require __DIR__ . '/lib/match.php';
 
 header('X-Content-Type-Options: nosniff');
 require_access();
@@ -274,6 +276,40 @@ switch ($action) {
                     ->execute([k_month($k), k_year($k), $row['Saldo'], $row['Loen1'], $row['Loen2'], $nr]);
             }
         });
+        out();
+    }
+
+    // Aktuel banksaldo: budgetkontoens saldo fra banken i hele kroner
+    case 'bank_saldo': {
+        $s = eb_budget_saldo();
+        if (!$s) fail('Ingen saldo fra banken. Tjek at der er forbindelse, og at en budgetkonto er valgt på Bank-siden.');
+        out(['ok' => true] + $s);
+    }
+
+    // Bank-siden: kontonavne, rækkefølge og budgetkonto
+    case 'bankkonti_gem': {
+        try {
+            bankkonti_save((array)($in['konti'] ?? []), isset($in['budget']) && $in['budget'] !== '' ? (string)$in['budget'] : null);
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
+        out();
+    }
+
+    // Postdialogen: bankposteringer, regler og faktiske beløb for en budgetdefinition
+    case 'match_data': {
+        own_def((int)($in['id'] ?? 0));
+        out(match_data((int)$in['id'], $k0));
+    }
+
+    case 'match_gem': {
+        own_def((int)($in['id'] ?? 0));
+        $ids = fn($v) => array_values(array_filter(array_map('intval', (array)$v)));
+        try {
+            match_save((int)$in['id'], $ids($in['valgte'] ?? []), $ids($in['fravalgte'] ?? []), (array)($in['regler'] ?? []), !empty($in['variabel']));
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
         out();
     }
 

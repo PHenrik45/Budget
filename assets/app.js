@@ -94,10 +94,27 @@
   }
 
   // ---------------------------------------------------------------- enkelt beløb
-  function editAmount(title, value, onSave) {
+  // opts.bankSaldo: vis knappen "Hent fra banken" (budgetkontoens saldo i hele kroner)
+  function editAmount(title, value, onSave, opts = {}) {
     const dlg = $('#dlgAmount');
     dlg.querySelector('[data-title]').textContent = title;
-    dlg.querySelector('[name=beloeb]').value = value ?? 0;
+    const input = dlg.querySelector('[name=beloeb]');
+    input.value = value ?? 0;
+    const box = dlg.querySelector('.bank-hent');
+    const info = dlg.querySelector('[data-hent-info]');
+    box.hidden = !opts.bankSaldo;
+    info.textContent = '';
+    dlg.querySelector('[data-hent-saldo]').onclick = async () => {
+      info.textContent = 'Henter…';
+      try {
+        const r = await api('bank_saldo', {});
+        input.value = r.saldo;
+        const t = r.hentet ? new Date(r.hentet).toLocaleString('da-DK', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        info.textContent = `${r.navn || 'Saldo'} fra budgetkontoen${t ? ', hentet ' + t : ''}. Tryk Gem for at bruge den.`;
+      } catch (e) {
+        info.textContent = e.message;
+      }
+    };
     openDialog(dlg, form => onSave(form.beloeb.value));
   }
 
@@ -203,6 +220,9 @@
     form.frekbeloeb.oninput = apply;
     apply();
 
+    // Bankposteringer på budgetkontoen (kun for eksisterende poster, ikke overskrifter)
+    const match = setupMatch(dlg, form, d, isNew, inputs);
+
     openDialog(dlg, async f => {
       const header = f.type.value === 'header';
       const body = {
@@ -210,8 +230,120 @@
         def: inputs.map(i => i.value),
       };
       if (isNew || f.efter.value !== defaultEfter) body.efter = f.efter.value === 'top' ? 'top' : +f.efter.value;
+      if (match.loaded() && !header) await api('match_gem', match.payload());
       await save('post_gem', body, isNew ? 'Posten er oprettet' : 'Posten er gemt');
     });
+  }
+
+  // ---------------------------------------------------------------- bankposteringer i postdialogen
+  function setupMatch(dlg, form, d, isNew, defInputs) {
+    const box = dlg.querySelector('[data-match]');
+    const state = { data: null, valgt: new Set(), start: new Set(), regler: [] };
+    box.hidden = true;
+    form.matchsog.value = '';
+    form.matchalle.checked = false;
+    form.nyregel.value = '';
+    const api_ = { loaded: () => !!state.data, payload: () => ({
+      id: d.id,
+      valgte: [...state.valgt],
+      fravalgte: [...state.start].filter(id => !state.valgt.has(id)),
+      regler: state.regler,
+      variabel: form.variabel.checked,
+    }) };
+    if (isNew || d.header || !data.bank || !data.bank.match) return api_;
+
+    const fmt2 = new Intl.NumberFormat('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const kr0 = new Intl.NumberFormat('da-DK', { maximumFractionDigits: 0 });
+    const lbl = k => ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'][k % 12] + ' ' + String(Math.floor(k / 12)).slice(2);
+    const lower = p => (p.tekst + ' ' + p.modpart).toLowerCase();
+    const matcherRegel = p => state.regler.some(r => r.trim() && lower(p).includes(r.trim().toLowerCase()));
+
+    // Forventede beløb pr. måned (fra standardbeløbene i dialogen) – bruges til forslag
+    const forventet = () => new Set(defInputs.map(i => Math.round(+String(i.value).replace(/\./g, '').replace(',', '.') || 0)).filter(v => v !== 0));
+
+    function renderRegler() {
+      box.querySelector('[data-match-regler]').innerHTML = state.regler.length
+        ? state.regler.map((r, i) => `<span class="chip">${esc(r)}<button type="button" data-regel-slet="${i}" aria-label="Fjern">×</button></span>`).join('')
+        : '<span class="hint">(ingen)</span>';
+    }
+
+    function renderListe() {
+      const q = form.matchsog.value.trim().toLowerCase();
+      const alle = form.matchalle.checked;
+      const fv = forventet();
+      const liste = state.data.poster.filter(p => {
+        if (state.valgt.has(p.id)) return true;
+        if (p.anden && !alle) return false;
+        if (p.def === 0 && !q) return false;                   // tidligere fravalgt: kun ved søgning
+        if (q) return lower(p).includes(q) || String(Math.round(-p.beloeb)).includes(q);
+        return matcherRegel(p) || fv.has(Math.round(-p.beloeb)); // forslag: regel eller forventet beløb
+      }).slice(0, 200);
+      box.querySelector('[data-match-liste]').innerHTML = liste.length ? `<table class="match-tabel"><tbody>${liste.map(p => `
+        <tr class="${state.valgt.has(p.id) ? 'valgt' : ''}">
+          <td><input type="checkbox" data-mp="${p.id}" ${state.valgt.has(p.id) ? 'checked' : ''} aria-label="Hører til posten"></td>
+          <td>${esc(p.dato.split('-').reverse().join('.'))}</td>
+          <td class="tekst">${esc(p.tekst)}${p.modpart && p.modpart !== p.tekst ? `<br><span class="hint">${esc(p.modpart)}</span>` : ''}${p.anden ? `<br><span class="hint">Hører til: ${esc(p.anden)}</span>` : ''}</td>
+          <td class="num ${p.beloeb < 0 ? '' : 'pos'}">${fmt2.format(p.beloeb)}</td>
+          <td class="hint">${lbl(p.k)}</td>
+        </tr>`).join('')}</tbody></table>`
+        : `<p class="hint">${q ? 'Ingen posteringer matcher søgningen.' : 'Ingen forslag. Søg efter teksten på betalingen for at finde den.'}</p>`;
+    }
+
+    function renderHist() {
+      const m = state.data.maaneder;
+      const k0 = data.k0;
+      const row = (fra, navn) => `<tr><th>${navn}</th>${m.filter(x => x.k >= fra && x.k < fra + 12).map(x => `<td class="num" title="${lbl(x.k)}">${x.betalt === null ? '' : kr0.format(x.betalt)}</td>`).join('')}</tr>`;
+      const hoved = `<tr><th></th>${m.filter(x => x.k >= k0 - 12 && x.k < k0).map(x => `<th class="num">${lbl(x.k).split(' ')[0]}</th>`).join('')}</tr>`;
+      box.querySelector('[data-match-hist]').innerHTML = `<table class="match-hist-tabel"><thead>${hoved}</thead><tbody>${row(k0 - 12, 'Sidste år')}${row(k0, 'I år')}</tbody></table>`;
+    }
+
+    box.hidden = false;
+    box.querySelector('[data-match-info]').textContent = 'Henter posteringer…';
+    box.querySelector('[data-match-liste]').innerHTML = '';
+    box.querySelector('[data-match-hist]').innerHTML = '';
+    api('match_data', { id: d.id }).then(r => {
+      if (!r.aktiv) { box.querySelector('[data-match-info]').textContent = r.grund; return; }
+      state.data = r;
+      r.poster.filter(p => p.def === d.id).forEach(p => { state.valgt.add(p.id); state.start.add(p.id); });
+      state.regler = [...r.regler];
+      form.variabel.checked = r.variabel;
+      box.querySelector('[data-match-info]').textContent = r.poster.length
+        ? `Konto ${r.konto} · gemte posteringer fra ${r.aeldste.split('-').reverse().join('.')}. Vælg de posteringer, der hører til posten. Faktisk betalt pr. måned (hele kroner):`
+        : 'Der er endnu ingen gemte posteringer for budgetkontoen. Åbn Bank-siden og tryk Opdater.';
+      renderHist(); renderRegler(); renderListe();
+    }).catch(e => { box.querySelector('[data-match-info]').textContent = e.message; });
+
+    box.oninput = ev => { if (ev.target.name === 'matchsog' || ev.target.name === 'matchalle') renderListe(); };
+    // Enter i søge- og regelfeltet må ikke gemme hele dialogen
+    box.onkeydown = ev => {
+      if (ev.key !== 'Enter' || !['matchsog', 'nyregel'].includes(ev.target.name)) return;
+      ev.preventDefault();
+      if (ev.target.name === 'nyregel') box.querySelector('[data-regel-tilfoej]').click();
+    };
+    box.onchange = ev => {
+      const id = ev.target.dataset && ev.target.dataset.mp;
+      if (!id) return;
+      const p = state.data.poster.find(x => x.id === +id);
+      if (ev.target.checked) {
+        state.valgt.add(p.id);
+        // Foreslå en genkendelsesregel ud fra modparten eller teksten, hvis ingen regel dækker posteringen
+        const forslag = (p.modpart || p.tekst).trim();
+        if (forslag && !matcherRegel(p)) { state.regler.push(forslag); renderRegler(); }
+      } else {
+        state.valgt.delete(p.id);
+      }
+      ev.target.closest('tr').classList.toggle('valgt', ev.target.checked);
+    };
+    box.onclick = ev => {
+      const slet = ev.target.closest('[data-regel-slet]');
+      if (slet) { state.regler.splice(+slet.dataset.regelSlet, 1); renderRegler(); renderListe(); }
+      if (ev.target.closest('[data-regel-tilfoej]')) {
+        const v = form.nyregel.value.trim();
+        if (v && !state.regler.includes(v)) { state.regler.push(v); renderRegler(); renderListe(); }
+        form.nyregel.value = '';
+      }
+    };
+    return api_;
   }
 
   // ---------------------------------------------------------------- konto
@@ -368,7 +500,8 @@
     } else if (el.dataset.konto) {
       openKonto(+el.dataset.konto);
     } else if (el.dataset.saldo) {
-      editAmount(el.dataset.label, cellValue(el), v => save('saldo', { felt: el.dataset.saldo, k: +el.dataset.k, beloeb: v }));
+      editAmount(el.dataset.label, cellValue(el), v => save('saldo', { felt: el.dataset.saldo, k: +el.dataset.k, beloeb: v }),
+        { bankSaldo: el.dataset.saldo === 'Saldo' && data.bank && data.bank.saldo });
     } else if (el.dataset.kp) {
       editAmount(el.dataset.label, cellValue(el), v => save('kontopost', { id: +el.dataset.kp, felt: el.dataset.felt, beloeb: v }));
     } else if ('nyPost' in el.dataset) {
@@ -407,6 +540,7 @@
 
   function periode(v) {
     const nu = new Date();
+    if (v === 'alle') return ['0000-00-00', '9999-12-31'];
     if (v === 'denne') return [isoDag(new Date(nu.getFullYear(), nu.getMonth(), 1)), '9999-12-31'];
     if (v === 'forrige') return [isoDag(new Date(nu.getFullYear(), nu.getMonth() - 1, 1)), isoDag(new Date(nu.getFullYear(), nu.getMonth(), 0))];
     const dage = +v || 30;
@@ -478,6 +612,24 @@
     if (t.matches?.('.bank-poster-box')) t.querySelector('summary').textContent = t.open ? 'Skjul posteringer' : 'Vis posteringer';
     if (t.matches?.('.bank-raw')) t.querySelector('summary').textContent = t.open ? 'Skjul detaljer' : 'Vis detaljer';
   }, true);
+
+  // Bank-siden: gem kontoindstillinger (navn, rækkefølge, budgetkonto) og genindlæs
+  document.addEventListener('submit', async ev => {
+    const f = ev.target.closest('form[data-bankkonti]');
+    if (!f) return;
+    ev.preventDefault();
+    const konti = {};
+    f.querySelectorAll('tr[data-nr]').forEach(tr => {
+      konti[tr.dataset.nr] = { navn: tr.querySelector('[name=navn]').value, orden: +tr.querySelector('[name=orden]').value || 0 };
+    });
+    const budget = f.querySelector('[name=budget]:checked');
+    try {
+      await api('bankkonti_gem', { konti, budget: budget ? budget.value : '' });
+      location.reload();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
 
   // Formularer med data-bekraeft spørger, før de sendes (fx "Afbryd forbindelsen til banken?")
   document.addEventListener('submit', ev => {

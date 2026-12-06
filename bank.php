@@ -10,6 +10,8 @@ declare(strict_types=1);
  */
 require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/bank.php';
+require __DIR__ . '/lib/model.php';
+require __DIR__ . '/lib/match.php';
 
 header('X-Content-Type-Options: nosniff');
 require_access();

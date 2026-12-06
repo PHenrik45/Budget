@@ -47,5 +47,18 @@ tilknyttede konti i "restricted" produktion).
 - Posteringer vises pr. konto ved tryk på "Vis posteringer" med seneste måned forvalgt; der kan søges og filtreres på periode, ind/ud og reserverede, og summer vises for det viste.
 - Listen viser modpart (modtager/afsender) og, hvis banken udfylder den, transaktionstype. Tryk på en postering for at se alle felter, banken sendte.
 
+## Bankkonti og genkendelse af betalinger
+Kræver tabellerne `BankKonto`, `BankPostering`, `PostMatch`, `PosteringDef` og `DefIndstilling` (symbolnavne i `config.php`).
+Uden dem virker resten af siden som før.
+- **Kontoindstillinger** (Bank-siden): eget navn, rækkefølge og hvilken konto der er budgetkontoen.
+- **Bankposteringer gemmes varigt** ved hver hentning. Første hentning efter en ny forbindelse forsøger op til 13 måneder.
+  Forside og Budget henter igen, hvis data er over en time gamle.
+- **Aktuel banksaldo**: "Hent fra banken" udfylder budgetkontoens saldo i hele kroner.
+- **Postdialogen**: vælg budgetkontoens posteringer, der hører til posten, se faktisk betalt sidste år og i år, og redigér
+  genkendelsesregler (tekst, som posteringens tekst eller modpart skal indeholde). Regler kobler fremtidige posteringer automatisk.
+- **Firkant i beløbsfeltet**: grøn = genkendt betaling med forventet beløb, gul = andet beløb. "Variabelt beløb" giver altid grøn.
+  En udbetaling på −1.190 svarer til en budgetpost på 1.190. Der regnes i hele kroner. Posteringen hører til den budgetmåned,
+  dens dato falder i (ny måned fra sidste torsdag).
+
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.

@@ -26,6 +26,12 @@ return [
         'KontoDef'    => 'testKontoDef',
         'KontoPoster' => 'testKontoPoster',
         'Prep'        => 'testPrep',
+        // Bankdata (valgfrit): kontonavne, gemte posteringer og genkendelse af budgetposter
+        'BankKonto'     => 'testBankKonto',
+        'BankPostering' => 'testBankPostering',
+        'PostMatch'     => 'testPostMatch',
+        'PosteringDef'  => 'testPosteringDef',
+        'DefIndstilling'=> 'testDefIndstilling',
     ],
 
     // Valgfrit:

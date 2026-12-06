@@ -19,6 +19,7 @@ declare(strict_types=1);
 const EB_API = 'https://api.enablebanking.com';
 const EB_CACHE_SECONDS = 600;          // hentede saldi og posteringer genbruges i 10 minutter
 const EB_TX_DAYS = 90;                 // posteringer så langt tilbage
+const EB_HISTORY_DAYS = 395;           // første hentning efter ny forbindelse: ca. 13 måneder, hvis banken tillader det
 
 function eb_config(): ?array
 {
@@ -250,18 +251,31 @@ function eb_overview(bool $force = false): array
                 $saldi[] = ['type' => (string)($b['balance_type'] ?? ''), 'navn' => (string)($b['name'] ?? ''),
                     'beloeb' => eb_amount($b['balance_amount'] ?? []), 'dato' => (string)($b['reference_date'] ?? $b['last_change_date_time'] ?? '')];
             }
-            $poster = [];
-            $query = ['date_from' => date('Y-m-d', strtotime('-' . EB_TX_DAYS . ' days'))];
-            for ($side = 0; $side < 20; $side++) {
-                $r = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/transactions', null, $query);
-                foreach ($r['transactions'] ?? [] as $t) $poster[] = eb_transaction($t);
-                if (empty($r['continuation_key'])) break;
-                $query['continuation_key'] = $r['continuation_key'];
+            // Første hentning efter en ny forbindelse forsøger op til 13 måneders historik, så sidste års
+            // beløb kan vises. Afviser banken det, hentes de sædvanlige 90 dage.
+            $dage = empty($s['historik']) ? EB_HISTORY_DAYS : EB_TX_DAYS;
+            try {
+                $poster = eb_fetch_transactions($k['uid'], $dage);
+            } catch (RuntimeException $e) {
+                if ($dage === EB_TX_DAYS) throw $e;
+                $poster = eb_fetch_transactions($k['uid'], EB_TX_DAYS);
             }
             usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
             $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
         }
+        if (empty($s['historik'])) {
+            $s['historik'] = true;
+            $gemDetaljer = true;
+        }
         if ($gemDetaljer) eb_save('bank.json', $s);
+        // Posteringerne gemmes varigt og kobles til budgetposter (kræver bank-tabellerne)
+        if (function_exists('bank_store')) {
+            try {
+                bank_store($out['konti']);
+            } catch (Throwable $e) {
+                error_log('Budget bank_store: ' . $e->getMessage());
+            }
+        }
     } catch (RuntimeException $e) {
         // 401/403/422 betyder typisk, at samtykket er udløbet eller tilbagekaldt
         $out['fejl'] = $e->getMessage();
@@ -271,6 +285,47 @@ function eb_overview(bool $force = false): array
     }
     eb_save('bank_cache.json', $out);
     return $out;
+}
+
+/** Henter alle posteringer for en konto de seneste $dage dage (alle sider). */
+function eb_fetch_transactions(string $uid, int $dage): array
+{
+    $poster = [];
+    $query = ['date_from' => date('Y-m-d', strtotime('-' . $dage . ' days'))];
+    for ($side = 0; $side < 50; $side++) {
+        $r = eb_request('GET', '/accounts/' . rawurlencode($uid) . '/transactions', null, $query);
+        foreach ($r['transactions'] ?? [] as $t) $poster[] = eb_transaction($t);
+        if (empty($r['continuation_key'])) break;
+        $query['continuation_key'] = $r['continuation_key'];
+    }
+    return $poster;
+}
+
+/** Henter bankdata igen, hvis de er ældre end $sekunder (bruges af Forside og Budget). Fejl ignoreres. */
+function eb_sync_if_stale(int $sekunder = 3600): void
+{
+    if (!eb_config() || empty(eb_load('bank.json')['session_id'])) return;
+    $cache = eb_load('bank_cache.json');
+    if (!empty($cache['hentet']) && time() - strtotime($cache['hentet']) < $sekunder) return;
+    try {
+        eb_overview(true);
+    } catch (Throwable $e) {
+        error_log('Budget bank sync: ' . $e->getMessage());
+    }
+}
+
+/** Budgetkontoens saldo fra bankens data i hele kroner (til "Aktuel banksaldo"), eller null. */
+function eb_budget_saldo(): ?array
+{
+    if (!function_exists('budgetkonto_nr') || !($nr = budgetkonto_nr())) return null;
+    $ov = eb_overview();
+    foreach ($ov['konti'] ?? [] as $k) {
+        if ($k['nummer'] !== $nr) continue;
+        $b = eb_main_balance($k['saldi']);
+        if (!$b) return null;
+        return ['saldo' => (int)round($b['beloeb']), 'navn' => $b['navn'], 'hentet' => $ov['hentet'] ?? null];
+    }
+    return null;
 }
 
 function eb_transaction(array $t): array
