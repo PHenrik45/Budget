@@ -503,6 +503,18 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
           </table>
           </div>
         </details>
+        <?php
+        // Alle rå oplysninger fra banken om kontoen, fx for at se om logiske underkonti er med
+        $raa = [
+            'Konto ved forbindelsen' => $k['raa'] ?? 'Ikke gemt – tryk "Forny forbindelse" for at hente dem',
+            'Kontodetaljer (/details)' => $k['detaljer'] ?? 'Hentes ved næste opdatering',
+            'Saldi (/balances)' => $k['raa_saldi'] ?? 'Hentes ved næste opdatering',
+        ];
+        ?>
+        <details class="bank-raw">
+          <summary class="btn">Vis detaljer</summary>
+          <pre><?= h(json_encode($raa, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
+        </details>
       </section>
     <?php endforeach; ?>
   <?php endif; ?>

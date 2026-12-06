@@ -177,6 +177,7 @@ function eb_finish(string $code): array
             'navn' => (string)($a['name'] ?? $a['product'] ?? $a['details'] ?? 'Konto'),
             'nummer' => eb_account_number($a),
             'valuta' => (string)($a['currency'] ?? 'DKK'),
+            'raa' => $a,   // alle felter, banken sendte ved forbindelsen (vises under "Vis detaljer")
         ];
     }
     $state = [
@@ -230,9 +231,22 @@ function eb_overview(bool $force = false): array
 
     $out = ['hentet' => date('c'), 'konti' => [], 'fejl' => null];
     try {
-        foreach ($s['konti'] as $k) {
+        $gemDetaljer = false;
+        foreach ($s['konti'] as $i => $k) {
+            // Kontodetaljer hentes én gang pr. forbindelse (vises under "Vis detaljer")
+            if (!array_key_exists('detaljer', $k)) {
+                try {
+                    $k['detaljer'] = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/details');
+                } catch (RuntimeException $e) {
+                    $k['detaljer'] = ['fejl' => $e->getMessage()];
+                }
+                $s['konti'][$i] = $k;
+                $gemDetaljer = true;
+            }
             $saldi = [];
-            foreach (eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/balances')['balances'] ?? [] as $b) {
+            $balances = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/balances')['balances'] ?? [];
+            $k['raa_saldi'] = $balances;
+            foreach ($balances as $b) {
                 $saldi[] = ['type' => (string)($b['balance_type'] ?? ''), 'navn' => (string)($b['name'] ?? ''),
                     'beloeb' => eb_amount($b['balance_amount'] ?? []), 'dato' => (string)($b['reference_date'] ?? $b['last_change_date_time'] ?? '')];
             }
@@ -247,6 +261,7 @@ function eb_overview(bool $force = false): array
             usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
             $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
         }
+        if ($gemDetaljer) eb_save('bank.json', $s);
     } catch (RuntimeException $e) {
         // 401/403/422 betyder typisk, at samtykket er udløbet eller tilbagekaldt
         $out['fejl'] = $e->getMessage();
