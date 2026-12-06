@@ -15,9 +15,13 @@ const FORBRUG_PERIODER = [7 => '1 uge', 14 => '2 uger', 30 => '1 måned', 91 => 
 function butik_navn(string $tekst, string $modpart): string
 {
     $s = trim($modpart) !== '' ? $modpart : $tekst;
-    $s = mb_strtoupper($s);
+    $s = mb_strtoupper(trim($s));
+    // Jyske Bank: posteringer starter ofte med "DK 12345" (fem cifre, forskellige fra gang til gang)
+    $dkKode = '/^DK\s*\d{5}\b\s*/u';
+    $s = preg_replace($dkKode, '', $s);
     // Typiske præfikser på kortbetalinger og overførsler
     $s = preg_replace('/^(DANKORT-NOTA|DANKORT|VISA\/DANKORT|VISA DANKORT|VISA-KØB|VISA|MASTERCARD|MC\/MAESTRO|MC|MAESTRO|NOTA|KØB|KORTKØB|MOBILEPAY:?|MOBILEPAY)\s+/u', '', $s);
+    $s = preg_replace($dkKode, '', $s);   // også hvis koden står efter et kortpræfiks
     $s = preg_replace('/^\d+\s*X\s+/u', '', $s);                                    // "2 X NETFLIX"
     $s = preg_replace('/[*#]+\s*\d+/u', ' ', $s);                                   // kortnumre som *1234
     $s = preg_replace('/(?<![\w-])\d{1,2}[.\/-]\d{1,2}([.\/-]\d{2,4})?(?![\w-])/u', ' ', $s);   // datoer
