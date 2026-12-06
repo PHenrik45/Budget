@@ -227,3 +227,13 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .grid.bank-poster td.tekst { white-space: normal; min-width: 16rem; max-width: 30rem; }
 .grid.bank-poster .sticky { min-width: 6.5rem; }
 .grid.bank-poster tr.reserveret td { font-style: italic; }
+.bank-poster-box { margin: 0 6px; }
+.bank-poster-box > summary { list-style: none; display: inline-block; margin: .2rem 0 .5rem; background: #fff; color: var(--navy); border-color: #fff; font-weight: 600; }
+.bank-poster-box > summary::-webkit-details-marker { display: none; }
+.bank-filter { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .3rem; }
+.bank-filter .search, .bank-filter select { font: inherit; padding: .2rem .4rem; border: 1px solid #c3c8d4; border-radius: 4px; background: #fff; color: #111; }
+.bank-filter .search { width: 13rem; max-width: 100%; }
+.bank-filter label.check { color: #fff; }
+.bank-filter .btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); padding: .15rem .6rem; }
+.bank-sum { margin: .1rem 0 .4rem; min-height: 1em; }
+@media (pointer: coarse) { .bank-filter .search, .bank-filter select { font-size: 16px; } }
