@@ -45,6 +45,7 @@ tilknyttede konti i "restricted" produktion).
 - Forbindelsen gemmes i `data/bank.json`, hentede data caches 10 minutter i `data/bank_cache.json` (begge spærret og ikke i git).
 - Samtykket gælder op til 180 dage; derefter fornyes det med MitID via "Forny forbindelse".
 - Posteringer vises pr. konto ved tryk på "Vis posteringer" med seneste måned forvalgt; der kan søges og filtreres på periode, ind/ud og reserverede, og summer vises for det viste.
+- Listen viser modpart (modtager/afsender) og, hvis banken udfylder den, transaktionstype. Tryk på en postering for at se alle felter, banken sendte.
 
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.

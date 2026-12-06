@@ -276,6 +276,7 @@ function eb_overview(bool $force = false): array
 function eb_transaction(array $t): array
 {
     $ind = $t['credit_debit_indicator'] ?? null;
+    // Modpart: modtageren ved en udbetaling, afsenderen ved en indbetaling
     $modpart = $ind === 'DBIT' ? ($t['creditor']['name'] ?? '') : ($t['debtor']['name'] ?? '');
     $tekst = trim(implode(' ', array_filter(array_map('strval', $t['remittance_information'] ?? []))));
     if ($tekst === '') $tekst = (string)($modpart ?: ($t['note'] ?? $t['bank_transaction_code']['description'] ?? ''));
@@ -283,9 +284,11 @@ function eb_transaction(array $t): array
         'dato' => (string)($t['booking_date'] ?? $t['value_date'] ?? $t['transaction_date'] ?? ''),
         'tekst' => $tekst,
         'modpart' => (string)$modpart,
+        'type' => (string)($t['bank_transaction_code']['description'] ?? ''),
         'beloeb' => eb_amount($t['transaction_amount'] ?? [], $ind),
         'saldo' => isset($t['balance_after_transaction']['amount']) ? (float)$t['balance_after_transaction']['amount'] : null,
         'status' => (string)($t['status'] ?? ''),
+        'raa' => $t,   // alle felter, banken sendte (vises ved tryk på posteringen)
     ];
 }
 
