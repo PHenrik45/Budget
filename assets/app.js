@@ -458,8 +458,9 @@
   });
   // Knappens tekst følger om posteringerne er åbne
   document.addEventListener('toggle', ev => {
-    if (!ev.target.matches?.('.bank-poster-box')) return;
-    ev.target.querySelector('summary').textContent = ev.target.open ? 'Skjul posteringer' : 'Vis posteringer';
+    const t = ev.target;
+    if (t.matches?.('.bank-poster-box')) t.querySelector('summary').textContent = t.open ? 'Skjul posteringer' : 'Vis posteringer';
+    if (t.matches?.('.bank-raw')) t.querySelector('summary').textContent = t.open ? 'Skjul detaljer' : 'Vis detaljer';
   }, true);
 
   // Formularer med data-bekraeft spørger, før de sendes (fx "Afbryd forbindelsen til banken?")
