@@ -26,8 +26,8 @@ $kTo = $k0 + 11;
 $D = load_data($kFrom, $kTo, $k0, $visInaktive);
 $months = $D['months'];
 
-// Bankdata: hent igen hvis over en time gamle, og find hvilke budgetposter der er genkendt som betalt
-if (in_array($page, [1, 2], true)) eb_sync_if_stale(3600);
+// Bankdata: hentes automatisk én gang om dagen (efter kl. 7), og find hvilke budgetposter der er genkendt som betalt
+if (in_array($page, [1, 2], true)) eb_sync_if_stale();
 $MS = in_array($page, [1, 2], true) ? match_status(min($kFrom, $k0), $kTo) : [];
 $MV = $MS ? match_variabel() : [];
 $bankSaldoMulig = eb_config() !== null && !empty(eb_load('bank.json')['session_id']) && budgetkonto_nr() !== null;
@@ -455,7 +455,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <form method="post" action="bank.php"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="opdater"><button class="btn primary">Opdater</button></form>
       <span class="small">
         <?= h(($ebState['bank'] ?? '') ?: $ebc['bank']) ?>
-        <?php if (!empty($ov['hentet'])): ?> · hentet <?= h(date('d.m.Y H:i', strtotime($ov['hentet']))) ?><?php endif; ?>
+        <?php if (!empty($ov['hentet'])): ?> · hentet <?= h(date('d.m.Y H:i', strtotime($ov['hentet']))) ?> (hentes automatisk hver morgen efter kl. <?= EB_REFRESH_HOUR ?>)<?php endif; ?>
         <?php if ($gyldig): ?> · samtykke gyldigt til <?= h(date('d.m.Y', $gyldig)) ?><?php if ($dageTilbage !== null && $dageTilbage <= 14): ?> <b class="warn">(<?= max(0, $dageTilbage) ?> dage tilbage)</b><?php endif; ?><?php endif; ?>
       </span>
       <span class="spacer"></span>
