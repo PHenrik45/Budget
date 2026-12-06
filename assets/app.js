@@ -401,5 +401,10 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('dialog[open]')) refresh().catch(() => location.reload()); });
   // Vises siden fra browserens tilbage/frem-hukommelse, hentes den forfra fra serveren
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  // Formularer med data-bekraeft spørger, før de sendes (fx "Afbryd forbindelsen til banken?")
+  document.addEventListener('submit', ev => {
+    const f = ev.target.closest('form[data-bekraeft]');
+    if (f && !confirm(f.dataset.bekraeft)) ev.preventDefault();
+  });
   void fmt;
 })();

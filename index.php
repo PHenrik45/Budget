@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/model.php';
+require __DIR__ . '/lib/bank.php';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -10,7 +11,7 @@ require_access();
 start_session();
 
 $page = (int)($_GET['P'] ?? 1);
-if (!in_array($page, [1, 2, 3, 4, 5], true)) $page = 1;
+if (!in_array($page, [1, 2, 3, 4, 5, 6], true)) $page = 1;
 $tilbage = (int)($_GET['t'] ?? 12);   // Trends: antal måneder tilbage
 if (!in_array($tilbage, [12, 24], true)) $tilbage = 12;
 $hist = (int)($_GET['h'] ?? 0);
@@ -74,7 +75,7 @@ foreach ($D['konti'] as $kd) {
     ];
 }
 
-$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends', 5 => 'Prep'];
+$titles = [1 => 'Forside', 2 => 'Budget', 3 => 'Konti', 4 => 'Trends', 5 => 'Prep', 6 => 'Bank'];
 $v = (string)@filemtime(__DIR__ . '/assets/app.js') . (string)@filemtime(__DIR__ . '/assets/style.css') . (string)@filemtime(__DIR__ . '/assets/trends.js');
 $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $page, 'h' => $hist ?: null, 'inaktive' => $visInaktive ? 1 : null], $p), fn($x) => $x !== null));
 ?>
@@ -401,6 +402,88 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   </table>
   </div>
 <?php endif; ?>
+<?php endif; ?>
+
+<?php if ($page === 6):
+    // Bank: saldo og posteringer via Enable Banking (se lib/bank.php og bank.php)
+    $ebc = eb_config();
+    $ebState = $ebc ? eb_load('bank.json') : [];
+    $okMsg = (string)($_GET['ok'] ?? '');
+    $fejlMsg = (string)($_GET['fejl'] ?? '');
+    $redirectUrl = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/'), '/') . '/bank.php';
+    $kr2 = fn(float $v) => number_format($v, 2, ',', '.');
+?>
+  <?php if ($okMsg !== ''): ?><p class="bank-msg ok"><?= h($okMsg) ?></p><?php endif; ?>
+  <?php if ($fejlMsg !== ''): ?><p class="bank-msg fejl">⚠ <?= h($fejlMsg) ?></p><?php endif; ?>
+
+  <?php if (!$ebc): ?>
+    <section class="card bank-info">
+      <h2>Bankforbindelse er ikke sat op</h2>
+      <p>Tilføj følgende under de andre indstillinger i <code>config.php</code> på serveren:</p>
+      <pre>'enablebanking' => [
+    'app_id'   => '&lt;Application ID&gt;',
+    'key_file' => 'Cert/&lt;Application ID&gt;.pem',
+],</pre>
+      <p>Redirect-URL i applikationen hos Enable Banking: <code><?= h($redirectUrl) ?></code></p>
+    </section>
+
+  <?php elseif (empty($ebState['session_id'])): ?>
+    <section class="card bank-info">
+      <h2>Forbind til <?= h($ebc['bank']) ?></h2>
+      <p>Du sendes videre til banken og godkender med MitID. Bagefter vender du tilbage hertil, og saldo og posteringer vises her.</p>
+      <form method="post" action="bank.php"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="start">
+        <button class="btn primary">Forbind til <?= h($ebc['bank']) ?></button></form>
+      <p class="small">Kræver at applikationen hos Enable Banking er aktiveret med "Activate by linking accounts", og at redirect-URL'en er <code><?= h($redirectUrl) ?></code>.</p>
+    </section>
+
+  <?php else:
+    $ov = eb_overview();
+    $gyldig = !empty($ebState['gyldig_til']) ? strtotime($ebState['gyldig_til']) : null;
+    $dageTilbage = $gyldig ? (int)floor(($gyldig - time()) / 86400) : null;
+  ?>
+    <div class="toolbar bank-bar">
+      <form method="post" action="bank.php"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="opdater"><button class="btn primary">Opdater</button></form>
+      <span class="small">
+        <?= h(($ebState['bank'] ?? '') ?: $ebc['bank']) ?>
+        <?php if (!empty($ov['hentet'])): ?> · hentet <?= h(date('d.m.Y H:i', strtotime($ov['hentet']))) ?><?php endif; ?>
+        <?php if ($gyldig): ?> · samtykke gyldigt til <?= h(date('d.m.Y', $gyldig)) ?><?php if ($dageTilbage !== null && $dageTilbage <= 14): ?> <b class="warn">(<?= max(0, $dageTilbage) ?> dage tilbage)</b><?php endif; ?><?php endif; ?>
+      </span>
+      <span class="spacer"></span>
+      <form method="post" action="bank.php"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="start"><button class="btn">Forny forbindelse</button></form>
+      <form method="post" action="bank.php" data-bekraeft="Afbryd forbindelsen til banken?"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="afbryd"><button class="btn danger">Afbryd</button></form>
+    </div>
+    <?php if (!empty($ov['fejl'])): ?>
+      <p class="bank-msg fejl">⚠ Kunne ikke hente bankdata: <?= h($ov['fejl']) ?><?php if (!empty($ov['udloebet'])): ?> – samtykket er sandsynligvis udløbet. Tryk på "Forny forbindelse".<?php endif; ?></p>
+    <?php endif; ?>
+
+    <?php foreach ($ov['konti'] as $k): $main = eb_main_balance($k['saldi']); ?>
+      <section class="card bank-konto">
+        <div class="bank-head">
+          <div><h2><?= h($k['navn']) ?></h2><span class="small"><?= h($k['nummer']) ?></span></div>
+          <?php if ($main): ?><div class="bank-saldo"><span class="small"><?= h($main['navn'] ?: 'Saldo') ?></span><b class="<?= $main['beloeb'] < 0 ? 'neg' : '' ?>"><?= $kr2($main['beloeb']) ?> <?= h($k['valuta']) ?></b></div><?php endif; ?>
+        </div>
+        <?php if (count($k['saldi']) > 1): ?>
+          <p class="small bank-saldi"><?php foreach ($k['saldi'] as $sl): ?><span><?= h($sl['navn'] ?: $sl['type']) ?>: <?= $kr2($sl['beloeb']) ?></span><?php endforeach; ?></p>
+        <?php endif; ?>
+        <div class="scroll">
+        <table class="grid bank-poster">
+          <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
+          <tbody>
+          <?php foreach ($k['poster'] as $t): ?>
+            <tr class="<?= $t['status'] === 'PDNG' ? 'reserveret' : '' ?>">
+              <td class="sticky"><?= $t['dato'] ? h(date('d.m.Y', strtotime($t['dato']))) : '' ?></td>
+              <td class="cell tekst" title="<?= h($t['modpart']) ?>"><?= h($t['tekst']) ?><?= $t['status'] === 'PDNG' ? ' <span class="small">(reserveret)</span>' : '' ?></td>
+              <td class="cell num<?= $t['beloeb'] < 0 ? ' neg' : '' ?>"><?= $kr2($t['beloeb']) ?></td>
+              <td class="cell num"><?= $t['saldo'] !== null ? $kr2($t['saldo']) : '' ?></td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$k['poster']): ?><tr><td class="sticky"></td><td class="cell" colspan="3">Ingen posteringer de seneste <?= EB_TX_DAYS ?> dage.</td></tr><?php endif; ?>
+          </tbody>
+        </table>
+        </div>
+      </section>
+    <?php endforeach; ?>
+  <?php endif; ?>
 <?php endif; ?>
 </main>
 
