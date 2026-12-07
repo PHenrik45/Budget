@@ -250,65 +250,87 @@ function eb_overview(bool $force = false): array
     $cache = eb_load('bank_cache.json');
     if (!$force && !empty($cache) && eb_cache_fresh($cache)) return $cache;
 
+    // Hver konto hentes for sig: fejler én konto (eller kun dens saldo/posteringer), vises de andre stadig,
+    // og den fejlende konto beholder sine seneste gemte tal.
+    $tidligere = [];
+    foreach ($cache['konti'] ?? [] as $ck) $tidligere[$ck['uid'] ?? ''] = $ck;
     $out = ['hentet' => date('c'), 'konti' => [], 'fejl' => null];
-    try {
-        $gemDetaljer = false;
-        foreach ($s['konti'] as $i => $k) {
-            // Kontodetaljer hentes én gang pr. forbindelse (vises under "Vis detaljer")
-            if (!array_key_exists('detaljer', $k)) {
-                try {
-                    $k['detaljer'] = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/details');
-                } catch (RuntimeException $e) {
-                    $k['detaljer'] = ['fejl' => $e->getMessage()];
-                }
-                $s['konti'][$i] = $k;
-                $gemDetaljer = true;
+    $fejl = [];
+    $udloebet = false;
+    $friskeData = false;
+    $gemS = false;
+    foreach ($s['konti'] as $i => $k) {
+        $navn = $k['navn'] ?? 'Konto';
+        $gammel = $tidligere[$k['uid']] ?? [];
+        $noter = function (string $hvad, RuntimeException $e) use (&$fejl, &$udloebet, $navn) {
+            $fejl[] = "$navn ($hvad): " . $e->getMessage();
+            if (in_array($e->getCode(), [401, 403], true)) $udloebet = true;
+        };
+        // Kontodetaljer hentes én gang pr. forbindelse (vises under "Vis detaljer")
+        if (!array_key_exists('detaljer', $k)) {
+            try {
+                $k['detaljer'] = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/details');
+            } catch (RuntimeException $e) {
+                $k['detaljer'] = ['fejl' => $e->getMessage()];
             }
-            $saldi = [];
+            $s['konti'][$i] = $k;
+            $gemS = true;
+        }
+        // Saldo
+        $saldi = $gammel['saldi'] ?? [];
+        try {
             $balances = eb_request('GET', '/accounts/' . rawurlencode($k['uid']) . '/balances')['balances'] ?? [];
             $k['raa_saldi'] = $balances;
+            $saldi = [];
             foreach ($balances as $b) {
                 $saldi[] = ['type' => (string)($b['balance_type'] ?? ''), 'navn' => (string)($b['name'] ?? ''),
                     'beloeb' => eb_amount($b['balance_amount'] ?? []), 'dato' => (string)($b['reference_date'] ?? $b['last_change_date_time'] ?? '')];
             }
-            // Første hentning efter en ny forbindelse forsøger op til 13 måneders historik, så sidste års
-            // beløb kan vises. Afviser banken det, hentes de sædvanlige 90 dage.
-            $dage = empty($s['historik']) ? EB_HISTORY_DAYS : EB_TX_DAYS;
+            $friskeData = true;
+        } catch (RuntimeException $e) {
+            $noter('saldo', $e);
+            $k['raa_saldi'] = $gammel['raa_saldi'] ?? null;
+        }
+        // Posteringer: første hentning efter en ny forbindelse forsøger op til 13 måneders historik.
+        // Afviser banken det, prøves kortere perioder, til den accepterer.
+        $poster = $gammel['poster'] ?? [];
+        $trappe = empty($s['historik']) ? [EB_HISTORY_DAYS, 182, EB_TX_DAYS, 30] : [EB_TX_DAYS, 30];
+        $sidsteFejl = null;
+        foreach ($trappe as $dage) {
             try {
                 $poster = eb_fetch_transactions($k['uid'], $dage);
+                usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
+                $k['dage_hentet'] = $dage;
+                $sidsteFejl = null;
+                $friskeData = true;
+                break;
             } catch (RuntimeException $e) {
-                if ($dage === EB_TX_DAYS) throw $e;
-                $poster = eb_fetch_transactions($k['uid'], EB_TX_DAYS);
-            }
-            usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
-            $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
-        }
-        if (empty($s['historik'])) {
-            $s['historik'] = true;
-            $gemDetaljer = true;
-        }
-        if ($gemDetaljer) eb_save('bank.json', $s);
-        // Posteringerne gemmes varigt og kobles til budgetposter (kræver bank-tabellerne)
-        if (function_exists('bank_store')) {
-            try {
-                bank_store($out['konti']);
-            } catch (Throwable $e) {
-                error_log('Budget bank_store: ' . $e->getMessage());
+                $sidsteFejl = $e;
+                if (in_array($e->getCode(), [401, 403], true)) break;   // samtykket er væk – ingen grund til at prøve kortere
             }
         }
-    } catch (RuntimeException $e) {
-        // 401/403/422 betyder typisk, at samtykket er udløbet eller tilbagekaldt
-        $out['fejl'] = $e->getMessage();
-        if (in_array($e->getCode(), [401, 403], true)) $out['udloebet'] = true;
+        if ($sidsteFejl) $noter('posteringer', $sidsteFejl);
+        $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
+    }
+    if (empty($s['historik'])) {
+        $s['historik'] = true;
+        $gemS = true;
+    }
+    if ($gemS) eb_save('bank.json', $s);
+    if ($fejl) {
+        $out['fejl'] = implode(' · ', $fejl);
+        $out['udloebet'] = $udloebet;
         // Forsøget huskes, så en fejl ikke giver nye kald ved hver sidevisning (næste automatiske forsøg: kl. 7)
         $out['forsoegt'] = date('c');
-        // Vis de seneste gemte tal sammen med fejlen, hvis der er nogen
-        if (!empty($cache['konti'])) {
-            $merged = array_merge($cache, ['fejl' => $out['fejl'], 'udloebet' => $out['udloebet'] ?? false, 'forsoegt' => $out['forsoegt']]);
-            eb_save('bank_cache.json', $merged);
-            return $merged;
+        if (!$friskeData) $out['hentet'] = $cache['hentet'] ?? null;   // intet nyt hentet: behold tidspunktet for de gamle tal
+    }
+    // Posteringerne gemmes varigt og kobles til budgetposter (kræver bank-tabellerne)
+    if ($friskeData && function_exists('bank_store')) {
+        try {
+            bank_store($out['konti']);
+        } catch (Throwable $e) {
+            error_log('Budget bank_store: ' . $e->getMessage());
         }
-        $out['hentet'] = null;
     }
     eb_save('bank_cache.json', $out);
     return $out;
