@@ -259,9 +259,18 @@ function eb_overview(bool $force = false): array
     $udloebet = false;
     $friskeData = false;
     $gemS = false;
+    $tomme = 0;      // konti, hvor intet kunne hentes
+    $sprunget = 0;   // konti, der ikke blev forsøgt, fordi banken afviser alt
     foreach ($s['konti'] as $i => $k) {
         $navn = $k['navn'] ?? 'Konto';
         $gammel = $tidligere[$k['uid']] ?? [];
+        // Har banken afvist alt for de første to konti, spares kaldene for resten (de beholder deres gemte tal)
+        if ($tomme >= 2 && !$friskeData) {
+            $out['konti'][] = $k + ['raa_saldi' => $gammel['raa_saldi'] ?? null, 'saldi' => $gammel['saldi'] ?? [], 'poster' => $gammel['poster'] ?? []];
+            $sprunget++;
+            continue;
+        }
+        $saldoOk = false;
         $noter = function (string $hvad, RuntimeException $e) use (&$fejl, &$udloebet, $navn) {
             $fejl[] = "$navn ($hvad): " . $e->getMessage();
             if (in_array($e->getCode(), [401, 403], true)) $udloebet = true;
@@ -287,6 +296,7 @@ function eb_overview(bool $force = false): array
                     'beloeb' => eb_amount($b['balance_amount'] ?? []), 'dato' => (string)($b['reference_date'] ?? $b['last_change_date_time'] ?? '')];
             }
             $friskeData = true;
+            $saldoOk = true;
         } catch (RuntimeException $e) {
             $noter('saldo', $e);
             $k['raa_saldi'] = $gammel['raa_saldi'] ?? null;
@@ -294,7 +304,8 @@ function eb_overview(bool $force = false): array
         // Posteringer: første hentning efter en ny forbindelse forsøger op til 13 måneders historik.
         // Afviser banken det, prøves kortere perioder, til den accepterer.
         $poster = $gammel['poster'] ?? [];
-        $trappe = empty($s['historik']) ? [EB_HISTORY_DAYS, 182, EB_TX_DAYS, 30] : [EB_TX_DAYS, 30];
+        // Fejlede selv saldoen, er det banken, der er nede – så forsøges kun ét kald.
+        $trappe = !$saldoOk ? [EB_TX_DAYS] : (empty($s['historik']) ? [EB_HISTORY_DAYS, 182, EB_TX_DAYS, 30] : [EB_TX_DAYS, 30]);
         $sidsteFejl = null;
         foreach ($trappe as $dage) {
             try {
@@ -310,9 +321,11 @@ function eb_overview(bool $force = false): array
             }
         }
         if ($sidsteFejl) $noter('posteringer', $sidsteFejl);
+        if (!$saldoOk && $sidsteFejl) $tomme++;
         $out['konti'][] = $k + ['saldi' => $saldi, 'poster' => $poster];
     }
-    if (empty($s['historik'])) {
+    // Den lange historik markeres først som hentet, når der faktisk er kommet data
+    if (empty($s['historik']) && $friskeData) {
         $s['historik'] = true;
         $gemS = true;
     }
@@ -365,7 +378,7 @@ function eb_samlet_fejl(array $s, array $fejl, bool &$udloebet): string
         $udloebet = true;
         return "Samtykket udløb " . date('d-m-Y', strtotime($gyldig)) . ". Banken svarede: $grund.";
     }
-    return "Banken afviste alle kald for alle " . count($s['konti']) . " konti ($grund), selvom forbindelsen stadig er godkendt$til. "
+    return "Banken afviste alle kald ($grund), selvom forbindelsen stadig er godkendt$til. "
         . 'Det er typisk en midlertidig fejl hos banken – prøv igen senere. Fortsætter det, så tryk på "Forny forbindelse" og godkend med MitID igen.';
 }
 
