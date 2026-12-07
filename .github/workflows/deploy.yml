@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+  # Gør det muligt at starte et deploy manuelt (Actions → Deploy to Nordicway → Run workflow)
+  workflow_dispatch:
 
 jobs:
   deploy:
