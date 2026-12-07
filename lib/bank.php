@@ -317,6 +317,10 @@ function eb_overview(bool $force = false): array
         $gemS = true;
     }
     if ($gemS) eb_save('bank.json', $s);
+    if ($fejl && !$friskeData) {
+        // Intet lykkedes for nogen konto: spørg Enable Banking, om forbindelsen stadig er godkendt hos banken
+        $fejl = [eb_samlet_fejl($s, $fejl, $udloebet)];
+    }
     if ($fejl) {
         $out['fejl'] = implode(' · ', $fejl);
         $out['udloebet'] = $udloebet;
@@ -334,6 +338,35 @@ function eb_overview(bool $force = false): array
     }
     eb_save('bank_cache.json', $out);
     return $out;
+}
+
+/**
+ * Én samlet besked, når alle kald fejlede. Slår forbindelsens status op hos Enable Banking for at skelne
+ * mellem et samtykke, banken har opsagt/udløbet, og en midlertidig fejl hos banken.
+ */
+function eb_samlet_fejl(array $s, array $fejl, bool &$udloebet): string
+{
+    $beskeder = array_values(array_unique(array_map(fn($f) => preg_replace('/^.*?\): /', '', $f), $fejl)));
+    $grund = implode(' / ', $beskeder);
+    try {
+        $sess = eb_request('GET', '/sessions/' . rawurlencode($s['session_id']));
+    } catch (RuntimeException $e) {
+        if (in_array($e->getCode(), [401, 403, 404], true)) $udloebet = true;
+        return "Banken afviste alle kald ($grund), og forbindelsens status kunne ikke slås op ({$e->getMessage()}).";
+    }
+    $status = strtoupper((string)($sess['status'] ?? ''));
+    $gyldig = (string)($sess['access']['valid_until'] ?? $s['valid_until'] ?? '');
+    $til = $gyldig !== '' && strtotime($gyldig) ? ' (gyldig til ' . date('d-m-Y', strtotime($gyldig)) . ')' : '';
+    if ($status !== '' && $status !== 'AUTHORIZED') {
+        $udloebet = true;
+        return "Forbindelsen til banken er ikke længere gyldig – status hos Enable Banking: $status$til. Banken svarede: $grund.";
+    }
+    if ($gyldig !== '' && strtotime($gyldig) && strtotime($gyldig) < time()) {
+        $udloebet = true;
+        return "Samtykket udløb " . date('d-m-Y', strtotime($gyldig)) . ". Banken svarede: $grund.";
+    }
+    return "Banken afviste alle kald for alle " . count($s['konti']) . " konti ($grund), selvom forbindelsen stadig er godkendt$til. "
+        . 'Det er typisk en midlertidig fejl hos banken – prøv igen senere. Fortsætter det, så tryk på "Forny forbindelse" og godkend med MitID igen.';
 }
 
 /** Henter alle posteringer for en konto de seneste $dage dage (alle sider). */
