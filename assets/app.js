@@ -631,9 +631,59 @@
   });
   document.addEventListener('click', ev => {
     const tr = ev.target.closest('tr.fb-row');
-    if (!tr) return;
+    if (!tr || ev.target.closest('button')) return;
     const d = document.querySelector(`tr.fb-detail[data-for="${tr.dataset.i}"]`);
     if (d) { d.hidden = !d.hidden; tr.classList.toggle('aaben', !d.hidden); }
+  });
+
+  // Regler for butik og kategori: "+ Regel" (fra en butik eller "Ny regel") og "Ret regel"
+  function openRegel(regel, forslag) {
+    const dlg = $('#dlgRegel');
+    if (!dlg) return;
+    const form = dlg.querySelector('form');
+    const isNew = !regel;
+    dlg.querySelector('[data-title]').textContent = isNew ? 'Ny regel' : 'Ret regel';
+    dlg.querySelectorAll('.only-edit').forEach(e => (e.hidden = isNew));
+    if (isNew) {
+      // Forslag ud fra butiksnavnet: første ord (fx "NETTO" fra "NETTO VIBY"), så alle filialer samles
+      const ord = (forslag || '').split(' ');
+      const m = ord[0] && ord[0].length >= 3 ? ord[0] : ord.slice(0, 2).join(' ');
+      form.moenster.value = m;
+      form.butik.value = m ? m.charAt(0) + m.slice(1).toLowerCase() : '';
+      form.kategori.value = '';
+    } else {
+      form.moenster.value = regel.moenster;
+      form.butik.value = regel.butik;
+      form.kategori.value = regel.kategori;
+    }
+    const preview = dlg.querySelector('[data-regel-preview]');
+    const opdater = () => {
+      const q = form.moenster.value.trim().toLowerCase();
+      if (!q) { preview.textContent = ''; return; }
+      const rows = [...document.querySelectorAll('tr.fb-row')].filter(tr => tr.querySelector('td.sticky').textContent.toLowerCase().includes(q));
+      preview.textContent = rows.length
+        ? `Samler ${rows.length} ${rows.length === 1 ? 'linje' : 'linjer'} på siden: ${rows.slice(0, 6).map(r => r.querySelector('td.sticky').textContent.trim()).join(', ')}${rows.length > 6 ? ' …' : ''}`
+        : 'Ingen butikslinjer på siden indeholder teksten (der kan stadig være posteringer i andre perioder).';
+    };
+    form.moenster.oninput = opdater;
+    opdater();
+    openDialog(dlg, async (f, knap) => {
+      if (knap === 'slet') {
+        if (!confirm('Slet reglen?')) return false;
+        await api('forbrug_regel_slet', { id: regel.id });
+      } else {
+        await api('forbrug_regel_gem', { id: regel ? regel.id : 0, moenster: f.moenster.value, butik: f.butik.value, kategori: f.kategori.value });
+      }
+      location.reload();
+    });
+  }
+  document.addEventListener('click', ev => {
+    const ny = ev.target.closest('[data-regel-ny]');
+    const ret = ev.target.closest('[data-regel-ret]');
+    if (!ny && !ret) return;
+    if (ny) return openRegel(null, ny.dataset.regelNy);
+    const regler = JSON.parse(($('#fbRegler') || { textContent: '[]' }).textContent);
+    openRegel(regler.find(r => r.id === +ret.dataset.regelRet));
   });
   document.addEventListener('change', ev => { if (ev.target.matches('select[data-autosubmit]')) ev.target.form.submit(); });
 

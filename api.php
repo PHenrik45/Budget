@@ -4,6 +4,7 @@ require __DIR__ . '/lib/app.php';
 require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/bank.php';
 require __DIR__ . '/lib/match.php';
+require __DIR__ . '/lib/forbrug.php';
 
 header('X-Content-Type-Options: nosniff');
 require_access();
@@ -310,6 +311,23 @@ switch ($action) {
         } catch (RuntimeException $e) {
             fail($e->getMessage());
         }
+        out();
+    }
+
+    // Forbrug: regler for butik og kategori
+    case 'forbrug_regel_gem': {
+        if (!forbrug_regler_ok()) fail("Tabellen 'ForbrugRegel' mangler i config.php");
+        try {
+            $id = forbrug_regel_gem((int)($in['id'] ?? 0), (string)($in['moenster'] ?? ''), (string)($in['butik'] ?? ''), (string)($in['kategori'] ?? ''));
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
+        out(['ok' => true, 'id' => $id]);
+    }
+
+    case 'forbrug_regel_slet': {
+        if (!forbrug_regler_ok()) fail("Tabellen 'ForbrugRegel' mangler i config.php");
+        forbrug_regel_slet((int)($in['id'] ?? 0));
         out();
     }
 

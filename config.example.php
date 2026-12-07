@@ -32,6 +32,7 @@ return [
         'PostMatch'     => 'testPostMatch',
         'PosteringDef'  => 'testPosteringDef',
         'DefIndstilling'=> 'testDefIndstilling',
+        'ForbrugRegel'  => 'testForbrugRegel',   // regler for butikker og kategorier på Forbrug-siden
     ],
 
     // Valgfrit:
