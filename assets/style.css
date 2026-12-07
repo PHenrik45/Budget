@@ -307,3 +307,16 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .fb-koeb-ramme { max-height: 15rem; overflow-y: auto; }
 .fb-koeb { font-size: .85rem; border-collapse: collapse; }
 .fb-koeb td { padding: 0 .6rem 0 0; white-space: nowrap; }
+.grid.fb-tabel td.fb-kat { white-space: nowrap; }
+.grid.fb-tabel td.ukat, .grid.fb-tabel tr.ukat td.sticky { color: #8a90a2; font-style: italic; }
+.grid.fb-tabel .btn.sm { padding: 0 .45rem; font-size: .8rem; line-height: 1.5; }
+.fb-regler { width: fit-content; max-width: 100%; margin-top: .8rem; }
+.fb-regler > summary { list-style: none; cursor: pointer; }
+.fb-regler > summary::-webkit-details-marker { display: none; }
+.fb-regler > summary h2::after { content: ' ▸'; font-size: .8em; }
+.fb-regler[open] > summary h2::after { content: ' ▾'; }
+.fb-regler p, .fb-regler > button { margin: .3rem 6px .5rem; }
+.fb-regel-tabel { margin: 0 6px .4rem; }
+.fb-regel-tabel th { font-size: .8rem; color: var(--navy-muted); text-align: left; }
+.fb-regel-tabel tbody tr { cursor: pointer; }
+.fb-regel-tabel tbody tr:hover td { text-decoration: underline; }

@@ -66,6 +66,9 @@ Udgifter på en bankkonto lagt sammen pr. butik over 1 uge, 2 uger, 1 måned, 3 
 Bruger de gemte posteringer i `BankPostering` (ingen kald til banken). Kun bogførte udgifter tælles med.
 Butikken er modparten, hvis banken sender den, ellers posteringsteksten renset for kortpræfikser, datoer,
 klokkeslæt, kortnumre og butiksnumre til sidst (se `butik_navn()` i `lib/forbrug.php`).
+- **Regler** (tabellen `ForbrugRegel`): søgetekst, butiksnavn og kategori. Posteringer, hvis tekst indeholder søgeteksten,
+  samles under butiksnavnet (fx alle Netto-filialer under "Netto") og kategorien (fx "Dagligvarer"). Den længste søgetekst vinder.
+  Kategorifeltet foreslår de kendte kategorier. Visning pr. butik eller pr. kategori.
 
 ## Tabeller
 Alle tabeller har `ID` som auto-increment primærnøgle.

@@ -589,12 +589,17 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <p class="hint">Der er endnu ingen bankkonti. Forbind til banken på Bank-siden og tryk Opdater.</p>
   <?php else:
     $fb = forbrug_data($fbKonto, $fbDage);
+    $fbVis = ($_GET['vis'] ?? '') === 'kategori' ? 'kategori' : 'butik';
+    $fbRegelOk = forbrug_regler_ok();
+    $fbRegler = $fbRegelOk ? forbrug_regler() : [];
     $maxSum = $fb['butikker'] ? $fb['butikker'][0]['sum'] : 0;
-    $fbUrl = fn(array $p) => '?' . http_build_query(array_merge(['P' => 7, 'konto' => $fbKonto, 'per' => $fbDage], $p));
+    $maxKat = $fb['kategorier'] ? $fb['kategorier'][0]['sum'] : 0;
+    $fbUrl = fn(array $p) => '?' . http_build_query(array_merge(['P' => 7, 'konto' => $fbKonto, 'per' => $fbDage, 'vis' => $fbVis], $p));
   ?>
+    <datalist id="fbKatListe"><?php foreach (forbrug_kategorier() as $kat): ?><option value="<?= h($kat) ?>"><?php endforeach; ?></datalist>
     <div class="toolbar">
       <form method="get" class="fb-konto">
-        <input type="hidden" name="P" value="7"><input type="hidden" name="per" value="<?= $fbDage ?>">
+        <input type="hidden" name="P" value="7"><input type="hidden" name="per" value="<?= $fbDage ?>"><input type="hidden" name="vis" value="<?= $fbVis ?>">
         <label class="check">Konto
           <select name="konto" data-autosubmit>
             <?php foreach ($fbKonti as $nr => $m): ?><option value="<?= h($nr) ?>"<?= $nr === $fbKonto ? ' selected' : '' ?>><?= h($m['Navn'] !== '' ? $m['Navn'] : $nr) ?></option><?php endforeach; ?>
@@ -605,10 +610,15 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <span class="seg-label">Periode:</span>
         <?php foreach (FORBRUG_PERIODER as $d => $navn): ?><a href="<?= h($fbUrl(['per' => $d])) ?>" class="<?= $d === $fbDage ? 'active' : '' ?>"><?= h($navn) ?></a><?php endforeach; ?>
       </div>
-      <input type="search" class="search" placeholder="Søg butik…" data-fb-sog aria-label="Søg butik">
+      <div class="seg" role="group" aria-label="Vis">
+        <span class="seg-label">Vis:</span>
+        <a href="<?= h($fbUrl(['vis' => 'butik'])) ?>" class="<?= $fbVis === 'butik' ? 'active' : '' ?>">Butikker</a>
+        <a href="<?= h($fbUrl(['vis' => 'kategori'])) ?>" class="<?= $fbVis === 'kategori' ? 'active' : '' ?>">Kategorier</a>
+      </div>
+      <input type="search" class="search" placeholder="<?= $fbVis === 'kategori' ? 'Søg kategori…' : 'Søg butik eller kategori…' ?>" data-fb-sog aria-label="Søg">
     </div>
     <p class="hint">
-      <?= h(date('d.m.Y', strtotime($fb['fra']))) ?>–<?= h(date('d.m.Y', strtotime($fb['til']))) ?>. Kun udgifter (bogførte). Tryk på en butik for at se købene.
+      <?= h(date('d.m.Y', strtotime($fb['fra']))) ?>–<?= h(date('d.m.Y', strtotime($fb['til']))) ?>. Kun udgifter (bogførte). Tryk på en <?= $fbVis === 'kategori' ? 'kategori for at se butikkerne' : 'butik for at se købene' ?>.
       <?php if ($fb['foerste'] && $fb['foerste'] > $fb['fra']): ?><b>Der er kun gemt posteringer fra <?= h(date('d.m.Y', strtotime($fb['foerste']))) ?>.</b><?php endif; ?>
     </p>
 
@@ -619,27 +629,85 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <div class="card"><span class="small">Gns. pr. dag</span><b><?= $fbKr($fb['total'] / $fbDage) ?> kr.</b></div>
     </div>
 
+    <?php if ($fbVis === 'kategori'): ?>
     <div class="scroll">
     <table class="grid fb-tabel">
-      <thead><tr><th class="sticky">Butik</th><th class="num">Køb</th><th class="num">Forbrug</th><th class="num">Andel</th><th class="num">Gns. pr. køb</th></tr></thead>
+      <thead><tr><th class="sticky">Kategori</th><th class="num">Køb</th><th class="num">Forbrug</th><th class="num">Andel</th><th class="num">Butikker</th></tr></thead>
       <tbody>
-      <?php foreach ($fb['butikker'] as $i => $b): $andel = $fb['total'] > 0 ? $b['sum'] / $fb['total'] * 100 : 0; ?>
-        <tr class="fb-row" data-sog="<?= h(mb_strtolower($b['navn'])) ?>" data-i="<?= $i ?>" title="Tryk for at se købene">
+      <?php foreach ($fb['kategorier'] as $i => $kat): $andel = $fb['total'] > 0 ? $kat['sum'] / $fb['total'] * 100 : 0; ?>
+        <tr class="fb-row<?= $kat['navn'] === FORBRUG_UKATEGORISERET ? ' ukat' : '' ?>" data-sog="<?= h(mb_strtolower($kat['navn'] . ' ' . implode(' ', array_keys($kat['butikker'])))) ?>" data-i="<?= $i ?>" title="Tryk for at se butikkerne">
+          <td class="sticky"><?= h($kat['navn']) ?></td>
+          <td class="cell num"><?= $kat['antal'] ?></td>
+          <td class="cell num fb-bar" style="--w: <?= $maxKat > 0 ? round($kat['sum'] / $maxKat * 100, 1) : 0 ?>%"><span><?= $fbKr($kat['sum']) ?></span></td>
+          <td class="cell num"><?= number_format($andel, 1, ',', '.') ?> %</td>
+          <td class="cell num"><?= count($kat['butikker']) ?></td>
+        </tr>
+        <tr class="fb-detail" data-for="<?= $i ?>" hidden><td class="sticky"></td><td class="cell" colspan="4">
+          <div class="fb-koeb-ramme"><table class="fb-koeb"><?php foreach ($kat['butikker'] as $bn => $bs): ?><tr><td><?= h($bn) ?></td><td class="num"><?= $fbKr($bs) ?></td></tr><?php endforeach; ?></table></div>
+        </td></tr>
+      <?php endforeach; ?>
+      <?php if (!$fb['kategorier']): ?><tr><td class="sticky"></td><td class="cell" colspan="4">Ingen udgifter i perioden.</td></tr><?php endif; ?>
+      <tr class="fb-empty" hidden><td class="sticky"></td><td class="cell" colspan="4">Ingen kategorier matcher søgningen.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <?php else: ?>
+    <div class="scroll">
+    <table class="grid fb-tabel">
+      <thead><tr><th class="sticky">Butik</th><th>Kategori</th><th class="num">Køb</th><th class="num">Forbrug</th><th class="num">Andel</th><th class="num">Gns. pr. køb</th><?php if ($fbRegelOk): ?><th></th><?php endif; ?></tr></thead>
+      <tbody>
+      <?php $fbKol = $fbRegelOk ? 6 : 5; foreach ($fb['butikker'] as $i => $b): $andel = $fb['total'] > 0 ? $b['sum'] / $fb['total'] * 100 : 0; ?>
+        <tr class="fb-row" data-sog="<?= h(mb_strtolower($b['navn'] . ' ' . $b['kategori'])) ?>" data-i="<?= $i ?>" title="Tryk for at se købene">
           <td class="sticky"><?= h($b['navn']) ?></td>
+          <td class="cell fb-kat<?= $b['kategori'] === FORBRUG_UKATEGORISERET ? ' ukat' : '' ?>"><?= h($b['kategori']) ?></td>
           <td class="cell num"><?= $b['antal'] ?></td>
           <td class="cell num fb-bar" style="--w: <?= $maxSum > 0 ? round($b['sum'] / $maxSum * 100, 1) : 0 ?>%"><span><?= $fbKr($b['sum']) ?></span></td>
           <td class="cell num"><?= number_format($andel, 1, ',', '.') ?> %</td>
           <td class="cell num"><?= $fbKr($b['sum'] / $b['antal']) ?></td>
+          <?php if ($fbRegelOk): ?>
+            <td class="cell"><?php if ($b['regel']): ?><button type="button" class="btn sm" data-regel-ret="<?= (int)$b['regel'] ?>">Ret regel</button><?php else: ?><button type="button" class="btn sm" data-regel-ny="<?= h($b['navn']) ?>">+ Regel</button><?php endif; ?></td>
+          <?php endif; ?>
         </tr>
-        <tr class="fb-detail" data-for="<?= $i ?>" hidden><td class="sticky"></td><td class="cell" colspan="4">
+        <tr class="fb-detail" data-for="<?= $i ?>" hidden><td class="sticky"></td><td class="cell" colspan="<?= $fbKol ?>">
           <div class="fb-koeb-ramme"><table class="fb-koeb"><?php foreach ($b['poster'] as $p): ?><tr><td><?= h(date('d.m.Y', strtotime($p['dato']))) ?></td><td><?= h($p['tekst']) ?></td><td class="num"><?= number_format($p['beloeb'], 2, ',', '.') ?></td></tr><?php endforeach; ?></table></div>
         </td></tr>
       <?php endforeach; ?>
-      <?php if (!$fb['butikker']): ?><tr><td class="sticky"></td><td class="cell" colspan="4">Ingen udgifter i perioden.</td></tr><?php endif; ?>
-      <tr class="fb-empty" hidden><td class="sticky"></td><td class="cell" colspan="4">Ingen butikker matcher søgningen.</td></tr>
+      <?php if (!$fb['butikker']): ?><tr><td class="sticky"></td><td class="cell" colspan="<?= $fbKol ?>">Ingen udgifter i perioden.</td></tr><?php endif; ?>
+      <tr class="fb-empty" hidden><td class="sticky"></td><td class="cell" colspan="<?= $fbKol ?>">Ingen butikker matcher søgningen.</td></tr>
       </tbody>
     </table>
     </div>
+    <?php endif; ?>
+
+    <?php if (!$fbRegelOk): ?>
+      <p class="hint">Opret tabellen <code>ForbrugRegel</code> og tilføj den i config.php for at kunne samle butikker og lægge dem i kategorier.</p>
+    <?php else: ?>
+      <details class="card fb-regler">
+        <summary><h2>Regler for butikker og kategorier (<?= count($fbRegler) ?>)</h2></summary>
+        <p class="small">En postering, hvis tekst indeholder søgeteksten, tælles under butiksnavnet og kategorien. Store og små bogstaver er ligegyldige. Passer flere regler, bruges den med den længste søgetekst.</p>
+        <button type="button" class="btn primary" data-regel-ny="">Ny regel</button>
+        <?php if ($fbRegler): ?>
+        <table class="kv fb-regel-tabel">
+          <thead><tr><th>Søgetekst</th><th>Butik</th><th>Kategori</th></tr></thead>
+          <tbody><?php foreach ($fbRegler as $r): ?>
+            <tr data-regel-ret="<?= (int)$r['ID'] ?>" title="Tryk for at rette"><td><?= h($r['Moenster']) ?></td><td><?= h($r['Butik']) ?></td><td><?= h($r['Kategori']) ?></td></tr>
+          <?php endforeach; ?></tbody>
+        </table>
+        <?php endif; ?>
+      </details>
+      <script type="application/json" id="fbRegler"><?= json_encode(array_map(fn($r) => ['id' => (int)$r['ID'], 'moenster' => $r['Moenster'], 'butik' => $r['Butik'], 'kategori' => $r['Kategori']], $fbRegler), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+      <dialog id="dlgRegel">
+        <form method="dialog" class="dlg">
+          <h3 data-title>Ny regel</h3>
+          <label>Søgetekst (posteringens tekst skal indeholde)<input name="moenster" maxlength="100" required autocomplete="off" placeholder="fx NETTO"></label>
+          <label>Butik (navnet købene samles under)<input name="butik" maxlength="60" autocomplete="off" placeholder="fx Netto"></label>
+          <label>Kategori<input name="kategori" maxlength="60" list="fbKatListe" autocomplete="off" placeholder="fx Dagligvarer"></label>
+          <p class="hint" data-regel-preview></p>
+          <p class="err" hidden></p>
+          <div class="actions"><button value="slet" class="btn danger only-edit" formnovalidate>Slet</button><span class="spacer"></span><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
+        </form>
+      </dialog>
+    <?php endif; ?>
   <?php endif; ?>
 <?php endif; ?>
 </main>
