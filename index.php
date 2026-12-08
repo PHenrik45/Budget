@@ -113,8 +113,12 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     }
     $prepTitel = $prepAntal ? $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for 2 måneder'
         . ($prepAntal1 ? ', heraf ' . $prepAntal1 . ' inden for 1 måned' : '') : '';
-    foreach ($titles as $p => $t): ?>
-      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $p === 5 && $prepAntal ? ' title="' . h($prepTitel) . '"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge<?= $prepAntal1 ? ' roed' : '' ?>"><?= $prepAntal ?></span><?php endif; ?></a>
+    // Ved Bank vises en prik, når forbindelsen ikke virker (gul) eller skal fornyes (rød)
+    $bankStatus = eb_status();
+    $bankPrik = $bankStatus && $bankStatus['niveau'] !== 'gron';
+    foreach ($titles as $p => $t):
+        $titel = $p === 5 && $prepAntal ? $prepTitel : ($p === 6 && $bankPrik ? $bankStatus['kort'] : ''); ?>
+      <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $titel !== '' ? ' title="' . h($titel) . '"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge<?= $prepAntal1 ? ' roed' : '' ?>"><?= $prepAntal ?></span><?php endif; ?><?php if ($p === 6 && $bankPrik): ?> <span class="menu-prik <?= h($bankStatus['niveau']) ?>"></span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
@@ -463,8 +467,11 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <form method="post" action="bank.php"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="start"><button class="btn">Forny forbindelse</button></form>
       <form method="post" action="bank.php" data-bekraeft="Afbryd forbindelsen til banken?"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="do" value="afbryd"><button class="btn danger">Afbryd</button></form>
     </div>
+    <?php if ($st = eb_status()): ?>
+      <p class="bank-status <?= h($st['niveau']) ?>"><span class="prik"></span><b><?= h($st['kort']) ?></b> <?= h($st['tekst']) ?></p>
+    <?php endif; ?>
     <?php if (!empty($ov['fejl'])): ?>
-      <p class="bank-msg fejl">⚠ Kunne ikke hente bankdata: <?= h($ov['fejl']) ?><?php if (!empty($ov['udloebet'])): ?> – samtykket er sandsynligvis udløbet. Tryk på "Forny forbindelse".<?php endif; ?></p>
+      <details class="bank-msg fejl small"><summary>Teknisk fejlbesked</summary><?= h($ov['fejl']) ?></details>
     <?php endif; ?>
     <?php if (!empty($ov['uden_psu'])): ?><p class="bank-msg">ℹ Banken afviste kaldene, når din IP-adresse (<?= h($ov['uden_psu']) ?>) blev sendt med, men accepterede dem uden.</p><?php endif; ?>
 

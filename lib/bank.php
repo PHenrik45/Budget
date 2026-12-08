@@ -374,6 +374,7 @@ function eb_overview(bool $force = false): array
     if ($fejl) {
         $out['fejl'] = implode(' · ', $fejl);
         $out['udloebet'] = $udloebet;
+        $out['delvis'] = $friskeData;   // nogle konti blev hentet, andre fejlede
         // Forsøget huskes, så en fejl ikke giver nye kald ved hver sidevisning (næste automatiske forsøg: kl. 7)
         $out['forsoegt'] = date('c');
         if (!$friskeData) $out['hentet'] = $cache['hentet'] ?? null;   // intet nyt hentet: behold tidspunktet for de gamle tal
@@ -419,6 +420,46 @@ function eb_samlet_fejl(array $s, array $fejl, bool &$udloebet): string
     }
     return "Banken afviste alle kald ($grund), selvom forbindelsen stadig er godkendt$til. "
         . 'Det er typisk en midlertidig fejl hos banken – prøv igen senere. Fortsætter det, så tryk på "Forny forbindelse" og godkend med MitID igen.';
+}
+
+/**
+ * Forbindelsens tilstand ud fra de gemte filer (kalder ikke banken). Bruges til statuslinjen og mærket i menuen.
+ * Returnerer null uden opsætning/forbindelse, ellers ['niveau' => gron|gul|roed, 'kort' => ..., 'tekst' => ...]
+ */
+function eb_status(): ?array
+{
+    if (!eb_config()) return null;
+    $s = eb_load('bank.json');
+    if (empty($s['session_id'])) return null;
+    $c = eb_load('bank_cache.json');
+    $tid = fn(?string $t) => $t && strtotime($t) ? date('d.m.Y H:i', strtotime($t)) : null;
+    $hentet = $tid($c['hentet'] ?? null);
+    $forsoegt = $tid($c['forsoegt'] ?? null);
+    $sidst = $hentet ? "Seneste vellykkede hentning: $hentet." : 'Der er endnu ikke hentet data.';
+    $gyldig = strtotime((string)($s['gyldig_til'] ?? '')) ?: null;
+    $dage = $gyldig ? (int)floor(($gyldig - time()) / 86400) : null;
+
+    if (!empty($c['udloebet']) || ($gyldig && $gyldig < time())) {
+        return ['niveau' => 'roed', 'kort' => 'Forbindelsen skal fornyes',
+            'tekst' => 'Forbindelsen til banken er ikke længere gyldig. Tryk på "Forny forbindelse" og godkend med MitID. ' . $sidst];
+    }
+    if (!empty($c['fejl'])) {
+        $delvis = !empty($c['delvis']);
+        $naeste = 'Siden prøver igen automatisk efter kl. ' . EB_REFRESH_HOUR . ', eller når du trykker på "Opdater".';
+        if ($delvis) {
+            return ['niveau' => 'gul', 'kort' => 'Nogle konti kunne ikke hentes',
+                'tekst' => "Nogle konti kunne ikke hentes ved seneste hentning ($hentet). De viser deres senest hentede tal. $naeste"];
+        }
+        return ['niveau' => 'gul', 'kort' => 'Banken svarer ikke',
+            'tekst' => 'Banken svarer ikke lige nu' . ($forsoegt ? " (seneste forsøg $forsoegt)" : '') . ', men forbindelsen er godkendt – typisk et nedbrud hos banken. '
+                . "$sidst Tallene herunder er de senest hentede. $naeste"];
+    }
+    if ($dage !== null && $dage <= 14) {
+        return ['niveau' => 'gul', 'kort' => "Samtykket udløber om $dage dage",
+            'tekst' => "Forbindelsen virker, men samtykket udløber om $dage dage. Tryk på \"Forny forbindelse\" og godkend med MitID. $sidst"];
+    }
+    return ['niveau' => 'gron', 'kort' => 'Forbindelsen virker',
+        'tekst' => 'Forbindelsen til banken virker. ' . $sidst];
 }
 
 /** Henter alle posteringer for en konto de seneste $dage dage (alle sider). */

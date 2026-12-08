@@ -320,3 +320,15 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .fb-regel-tabel th { font-size: .8rem; color: var(--navy-muted); text-align: left; }
 .fb-regel-tabel tbody tr { cursor: pointer; }
 .fb-regel-tabel tbody tr:hover td { text-decoration: underline; }
+
+/* Statuslinje for bankforbindelsen og prik i menuen */
+.bank-status { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; padding: .45rem .7rem; border-radius: 4px; margin: 0 0 .6rem; max-width: 60rem; border-left: 4px solid; }
+.bank-status .prik, .menu-prik { display: inline-block; width: .7em; height: .7em; border-radius: 50%; flex: none; }
+.bank-status.gron { background: #e3f4e8; color: #11592b; border-color: #1f9d4c; }
+.bank-status.gul  { background: #fff4d6; color: #6b4600; border-color: #e0a800; }
+.bank-status.roed { background: #fde2e2; color: #8f1010; border-color: #d62020; }
+.bank-status.gron .prik { background: #1f9d4c; }
+.bank-status.gul .prik, .menu-prik.gul { background: #f5b400; }
+.bank-status.roed .prik, .menu-prik.roed { background: #e02424; }
+.menu-prik { margin-left: .25em; vertical-align: 1px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }
+.bank-msg summary { cursor: pointer; font-weight: 600; }
