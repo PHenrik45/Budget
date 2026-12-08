@@ -466,6 +466,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <?php if (!empty($ov['fejl'])): ?>
       <p class="bank-msg fejl">⚠ Kunne ikke hente bankdata: <?= h($ov['fejl']) ?><?php if (!empty($ov['udloebet'])): ?> – samtykket er sandsynligvis udløbet. Tryk på "Forny forbindelse".<?php endif; ?></p>
     <?php endif; ?>
+    <?php if (!empty($ov['uden_psu'])): ?><p class="bank-msg">ℹ Banken afviste kaldene, når din IP-adresse (<?= h($ov['uden_psu']) ?>) blev sendt med, men accepterede dem uden.</p><?php endif; ?>
 
     <?php
     // Dine navne og rækkefølge (tabellen BankKonto), ellers bankens rækkefølge og navne
