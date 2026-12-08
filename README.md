@@ -45,6 +45,7 @@ tilknyttede konti i "restricted" produktion).
 - Forbindelsen gemmes i `data/bank.json`, hentede data gemmes i `data/bank_cache.json` (begge spærret og ikke i git).
 - Samtykket gælder op til 180 dage; derefter fornyes det med MitID via "Forny forbindelse".
 - Posteringer vises pr. konto ved tryk på "Vis posteringer" med seneste måned forvalgt; der kan søges og filtreres på periode, ind/ud og reserverede, og summer vises for det viste.
+- **Statuslinje** øverst på Bank-siden: grøn = forbindelsen virker, gul = banken svarer ikke (typisk nedbrud hos banken; de senest hentede tal vises) eller samtykket udløber inden 14 dage, rød = forbindelsen skal fornyes. Ved gul og rød vises en prik ved Bank i menuen. Bygger kun på sidens egne hentninger (kalder ikke banken).
 - Listen viser modpart (modtager/afsender) og, hvis banken udfylder den, transaktionstype. Tryk på en postering for at se alle felter, banken sendte.
 
 ## Bankkonti og genkendelse af betalinger
