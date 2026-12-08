@@ -84,14 +84,39 @@ function eb_jwt(array $c): string
 /** Kald til Enable Banking. Brugerens IP og browser sendes med, så banken ved, at brugeren selv er til stede. */
 function eb_request(string $method, string $path, ?array $body = null, array $query = []): array
 {
+    // Afviser banken et kontokald med brugerens IP/browser, prøves det én gang uden. Lykkes det, sendes de
+    // ikke med resten af denne sidevisning (nogle banker afviser fx IPv6-adresser).
+    global $EB_UDEN_PSU;
+    if (empty($EB_UDEN_PSU) || !str_starts_with($path, '/accounts/')) {
+        try {
+            return eb_request_raw($method, $path, $body, $query, true);
+        } catch (RuntimeException $e) {
+            if ($e->getCode() !== 400 || !str_starts_with($path, '/accounts/')) throw $e;
+            try {
+                $r = eb_request_raw($method, $path, $body, $query, false);
+            } catch (RuntimeException) {
+                throw $e;
+            }
+            $EB_UDEN_PSU = true;
+            error_log('Budget bank: kald lykkedes først uden PSU-headere (' . client_ip() . ')');
+            return $r;
+        }
+    }
+    return eb_request_raw($method, $path, $body, $query, false);
+}
+
+function eb_request_raw(string $method, string $path, ?array $body, array $query, bool $psu): array
+{
     $c = eb_config() ?? throw new RuntimeException('Enable Banking er ikke sat op i config.php.');
     $url = $c['api'] . $path . ($query ? '?' . http_build_query($query) : '');
     $headers = [
         'Authorization: Bearer ' . eb_jwt($c),
         'Accept: application/json',
-        'Psu-Ip-Address: ' . client_ip(),
-        'Psu-User-Agent: ' . substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'Budget'), 0, 250),
     ];
+    if ($psu && client_ip() !== '') {
+        $headers[] = 'Psu-Ip-Address: ' . client_ip();
+        $headers[] = 'Psu-User-Agent: ' . substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'Budget'), 0, 250);
+    }
     $payload = $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($payload !== null) $headers[] = 'Content-Type: application/json';
 
@@ -123,6 +148,18 @@ function eb_request(string $method, string $path, ?array $body = null, array $qu
     if ($status < 200 || $status >= 300) {
         $msg = is_array($data) ? ($data['message'] ?? $data['error'] ?? '') : '';
         if (is_array($msg)) $msg = json_encode($msg, JSON_UNESCAPED_UNICODE);
+        // Enable Banking sender ofte en fejlkode og bankens egen forklaring med – vis dem, så årsagen kan ses
+        if (is_array($data)) {
+            $ekstra = [];
+            foreach (['error', 'code', 'detail', 'details'] as $f) {
+                $v = $data[$f] ?? null;
+                if ($v === null || $v === '' || $v === $msg || ($f === 'code' && (int)$v === $status)) continue;
+                $ekstra[] = $f . ': ' . (is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            }
+            if ($ekstra) $msg .= ' [' . mb_substr(implode('; ', $ekstra), 0, 400) . ']';
+        } elseif (trim((string)$raw) !== '') {
+            $msg = mb_substr(trim(strip_tags((string)$raw)), 0, 200);
+        }
         throw new RuntimeException('Enable Banking svarede ' . $status . ($msg !== '' ? ': ' . $msg : ''), $status);
     }
     return is_array($data) ? $data : [];
@@ -349,6 +386,8 @@ function eb_overview(bool $force = false): array
             error_log('Budget bank_store: ' . $e->getMessage());
         }
     }
+    global $EB_UDEN_PSU;
+    if (!empty($EB_UDEN_PSU)) $out['uden_psu'] = client_ip();
     eb_save('bank_cache.json', $out);
     return $out;
 }
