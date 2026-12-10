@@ -62,6 +62,21 @@ Uden dem virker resten af siden som før.
   En udbetaling på −1.190 svarer til en budgetpost på 1.190. Der regnes i hele kroner. Posteringen hører til den budgetmåned,
   dens dato falder i (ny måned fra sidste torsdag).
 
+## Kreditkort (fx Visa Credit)
+Kræver fire ekstra kolonner i `BankKonto` (uden dem virker resten som før):
+```sql
+ALTER TABLE BankKonto
+  ADD Kreditkort tinyint(1) NOT NULL DEFAULT 0, ADD Skaeringsdag tinyint NOT NULL DEFAULT 20,
+  ADD Traekdag tinyint NOT NULL DEFAULT 1, ADD TraekTekst varchar(100) NOT NULL DEFAULT '';
+```
+- Sæt flueben ved **Kreditkort** i Kontoindstillinger og angiv skæringsdag (fx 20) og trækdag (fx 1).
+- Køb og tilbageførsler samles fra skæringsdag til skæringsdag (21.11.–20.12.; posteringer på selve skæringsdagen hører
+  til perioden, der slutter). Summen trækkes omkring trækdagen i måneden efter.
+- Bank-siden viser de to kommende træk med det beløb, der ligger nu (inkl. reserverede beløb, vist for sig), og de seneste perioder
+  med det faktisk trukne beløb. Tryk på en periode for at se posterne.
+- Indbetalingen til kortet tælles ikke med. Den genkendes, hvis teksten indeholder en søgetekst (valgfri, flere adskilt af `;`),
+  nævner kontonummeret på en af dine andre konti, eller har præcis beløbet for den foregående periode tæt på trækdagen.
+
 ## Forbrug
 Udgifter på en bankkonto lagt sammen pr. butik over 1 uge, 2 uger, 1 måned, 3 måneder, 6 måneder eller 1 år.
 Bruger de gemte posteringer i `BankPostering` (ingen kald til banken). Kun bogførte udgifter tælles med.

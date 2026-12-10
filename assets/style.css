@@ -332,3 +332,24 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .bank-status.roed .prik, .menu-prik.roed { background: #e02424; }
 .menu-prik { margin-left: .25em; vertical-align: 1px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }
 .bank-msg summary { cursor: pointer; font-weight: 600; }
+
+/* Kreditkort: kommende træk */
+.kreditkort { max-width: 60rem; }
+.kk-periode { border: 1px solid #c9d3ea; border-radius: 4px; margin: 0 0 .4rem; background: #fff; color: #1b2a4a; }
+.kk-periode .small { color: #556; }
+.kk-poster td { color: #1b2a4a; background: #fff; }
+.kk-periode > summary { display: grid; grid-template-columns: 13rem 8rem 9rem 1fr; gap: .2rem .8rem; align-items: baseline; padding: .4rem .6rem; cursor: pointer; list-style: none; }
+.kk-periode > summary::-webkit-details-marker { display: none; }
+.kk-periode.aaben { border-left: 4px solid #e0a800; }
+.kk-periode.lukket { border-left: 4px solid #1f4fa8; }
+.kk-periode.fremtid { border-left: 4px solid #c9d3ea; color: #555; }
+.kk-periode.trukket { border-left: 4px solid #1f9d4c; }
+.kk-periode.ukendt { border-left: 4px solid #999; }
+.kk-sum { text-align: right; }
+.kk-poster { margin: 0 .6rem .5rem; }
+.kk-poster td.num { text-align: right; white-space: nowrap; }
+.kk-poster td.pos { color: #11592b; }
+.kk-poster tr.res td { color: #7a4f00; font-style: italic; }
+.kk-poster tr.betaling td { color: #555; }
+.kk-tidligere > summary { cursor: pointer; margin: .3rem 0; }
+@media (max-width: 700px) { .kk-periode > summary { grid-template-columns: 1fr auto; } .kk-per, .kk-info { grid-column: 1 / -1; } }
