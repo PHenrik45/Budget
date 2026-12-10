@@ -530,7 +530,11 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         $kkRaekke = function (array $per, bool $kommende) use ($kr2, $kkDato, $kkLang, $kkStatus) { ?>
           <details class="kk-periode <?= h($per['status']) ?>">
             <summary>
-              <span class="kk-traek"><?= $kommende ? 'Trækkes ca. ' : 'Trukket ca. ' ?><b><?= h($kkLang($per['traek'])) ?></b></span>
+              <?php $betDato = $per['betalinger'][0]['dato'] ?? null; ?>
+              <span class="kk-traek">
+                <?php if ($betDato): ?>Trukket <b><?= h($kkLang($betDato)) ?></b>
+                <?php else: ?><?= $kommende ? 'Trækkes' : 'Forventet' ?> <b><?= h($kkLang($per['bankdag'])) ?></b><?php if ($per['bankdag'] !== $per['traek']): ?><span class="small" title="Trækdagen <?= h($kkLang($per['traek'])) ?> er ikke en bankdag (<?= h($per['lukket_grund']) ?>), så trækket sker normalt næste bankdag"> (<?= h($kkDato($per['traek'])) ?> er <?= h($per['lukket_grund']) ?>)</span><?php endif; ?><?php endif; ?>
+              </span>
               <span class="kk-per small">Køb <?= h($kkDato($per['start'])) ?>–<?= h($kkDato($per['slut'])) ?></span>
               <span class="kk-sum"><b><?= $kr2($per['sum'] + $per['reserveret']) ?></b> kr.</span>
               <span class="kk-info small">

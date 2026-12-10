@@ -51,6 +51,31 @@ function kk_traek(DateTimeImmutable $slut, int $traekdag): DateTimeImmutable
     return $t > $slut ? $t : kk_dag($slut->modify('first day of next month'), $traekdag);
 }
 
+/** Danske bankdage er lukket: weekender, nytårsdag, påske, Kr. himmelfart + fredagen efter, 2. pinsedag, grundlovsdag, 24.–26. og 31. dec. */
+function kk_lukkedag(DateTimeImmutable $d): ?string
+{
+    if ((int)$d->format('N') >= 6) return (int)$d->format('N') === 6 ? 'lørdag' : 'søndag';
+    $md = $d->format('m-d');
+    $faste = ['01-01' => 'nytårsdag', '06-05' => 'grundlovsdag', '12-24' => 'juleaften', '12-25' => 'juledag', '12-26' => '2. juledag', '12-31' => 'nytårsaften'];
+    if (isset($faste[$md])) return $faste[$md];
+    // Påskedag (gregoriansk, Meeus/Jones/Butcher)
+    $y = (int)$d->format('Y');
+    $a = $y % 19; $b = intdiv($y, 100); $c = $y % 100; $dd = intdiv($b, 4); $e = $b % 4; $f = intdiv($b + 8, 25);
+    $g = intdiv($b - $f + 1, 3); $h = (19 * $a + $b - $dd - $g + 15) % 30; $i = intdiv($c, 4); $k = $c % 4;
+    $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7; $m = intdiv($a + 11 * $h + 22 * $l, 451);
+    $paaske = new DateTimeImmutable(sprintf('%04d-%02d-%02d', $y, intdiv($h + $l - 7 * $m + 114, 31), (($h + $l - 7 * $m + 114) % 31) + 1), $d->getTimezone());
+    $dage = (int)$paaske->diff($d->setTime(0, 0))->format('%r%a');
+    $bevaegelige = [-3 => 'skærtorsdag', -2 => 'langfredag', 1 => '2. påskedag', 39 => 'Kr. himmelfartsdag', 40 => 'banklukkedag', 50 => '2. pinsedag'];
+    return $bevaegelige[$dage] ?? null;
+}
+
+/** Første bankdag på eller efter datoen (trækket flyttes til næste bankdag, hvis trækdagen er lukket). */
+function kk_bankdag(DateTimeImmutable $d): DateTimeImmutable
+{
+    for ($i = 0; $i < 10 && kk_lukkedag($d) !== null; $i++) $d = $d->modify('+1 day');
+    return $d;
+}
+
 function kk_cifre(string $s): string
 {
     return preg_replace('/\D+/', '', $s);
@@ -101,6 +126,8 @@ function kk_data(array $indst, array $reserverede, array $egneKonti, ?DateTimeIm
         $perioder[$e->format('Y-m-d')] = [
             'start' => $forrige->modify('+1 day')->format('Y-m-d'), 'slut' => $e->format('Y-m-d'),
             'traek' => kk_traek($e, $td)->format('Y-m-d'),
+            'bankdag' => kk_bankdag(kk_traek($e, $td))->format('Y-m-d'),
+            'lukket_grund' => kk_lukkedag(kk_traek($e, $td)),
             'sum' => 0.0, 'reserveret' => 0.0, 'poster' => [], 'trukket' => null, 'betalinger' => [],
         ];
         $forrige = $e;
@@ -135,7 +162,7 @@ function kk_data(array $indst, array $reserverede, array $egneKonti, ?DateTimeIm
         $bedst = null;
         $afst = 16;
         foreach ($perioder as $key => $p) {
-            $d = abs((strtotime($dato) - strtotime($p['traek'])) / 86400);
+            $d = abs((strtotime($dato) - strtotime($p['bankdag'])) / 86400);
             if ($d < $afst) { $afst = $d; $bedst = $key; }
         }
         return $bedst;
@@ -178,7 +205,7 @@ function kk_data(array $indst, array $reserverede, array $egneKonti, ?DateTimeIm
         if ($per['start'] > $iso) $per['status'] = 'fremtid';
         elseif ($per['slut'] >= $iso) $per['status'] = 'aaben';
         elseif ($per['trukket'] !== null) $per['status'] = 'trukket';
-        elseif ($per['traek'] >= $idag->modify('-5 days')->format('Y-m-d')) $per['status'] = 'lukket';
+        elseif ($per['bankdag'] >= $idag->modify('-5 days')->format('Y-m-d')) $per['status'] = 'lukket';
         else $per['status'] = 'ukendt';
         if (in_array($per['status'], ['fremtid', 'aaben', 'lukket'], true)) $kommende[] = $per;
         elseif ($per['poster'] || $per['betalinger']) $tidligere[] = $per;   // tomme gamle perioder vises ikke
