@@ -5,6 +5,7 @@ require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/bank.php';
 require __DIR__ . '/lib/match.php';
 require __DIR__ . '/lib/forbrug.php';
+require __DIR__ . '/lib/kreditkort.php';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -487,7 +488,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <form data-bankkonti>
           <div class="scroll">
           <table class="kv bank-indst-tabel">
-            <thead><tr><th>Kontonummer</th><th>Bankens navn</th><th>Dit navn</th><th>Rækkefølge</th><th>Budgetkonto</th></tr></thead>
+            <?php $kkOk = kk_ok(); $kkMeta = $kkOk ? bankkonti_meta() : []; ?>
+            <thead><tr><th>Kontonummer</th><th>Bankens navn</th><th>Dit navn</th><th>Rækkefølge</th><th>Budgetkonto</th><?php if ($kkOk): ?><th title="Køb samles fra skæringsdag til skæringsdag og trækkes samlet">Kreditkort</th><th>Skæringsdag</th><th>Trækdag</th><th title="Tekst, som indbetalingen til kortet indeholder. Flere adskilles med ;. Indbetalinger, der nævner en af dine andre konti eller har præcis periodens beløb, genkendes også automatisk.">Søgetekst for indbetaling</th><?php endif; ?></tr></thead>
             <tbody>
             <?php foreach ($ov['konti'] as $i => $k): ?>
               <tr data-nr="<?= h($k['nummer']) ?>">
@@ -496,6 +498,12 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
                 <td><input name="navn" maxlength="50" value="<?= h($k['visnavn'] !== $k['navn'] ? $k['visnavn'] : '') ?>" placeholder="<?= h($k['navn']) ?>"></td>
                 <td><input name="orden" type="number" step="1" value="<?= ($i + 1) * 10 ?>" class="orden"></td>
                 <td class="center"><input type="radio" name="budget" value="<?= h($k['nummer']) ?>"<?= $k['budgetkonto'] ? ' checked' : '' ?> aria-label="Budgetkonto"></td>
+                <?php if ($kkOk): $km = $kkMeta[$k['nummer']] ?? []; ?>
+                <td class="center"><input type="checkbox" name="kreditkort"<?= !empty($km['Kreditkort']) ? ' checked' : '' ?> aria-label="Kreditkort"></td>
+                <td><input name="skaering" type="number" min="1" max="31" value="<?= (int)($km['Skaeringsdag'] ?? 20) ?>" class="orden"></td>
+                <td><input name="traek" type="number" min="1" max="31" value="<?= (int)($km['Traekdag'] ?? 1) ?>" class="orden"></td>
+                <td><input name="traektekst" maxlength="100" value="<?= h($km['TraekTekst'] ?? '') ?>" placeholder="valgfri"></td>
+                <?php endif; ?>
               </tr>
             <?php endforeach; ?>
             </tbody>
@@ -505,6 +513,56 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         </form>
       </details>
     <?php endif; ?>
+
+    <?php
+    // Kreditkort: hvad trækkes de kommende måneder (lib/kreditkort.php)
+    $kkKonti = kk_konti();
+    $kkDato = fn(string $d) => (int)substr($d, 8, 2) . '.' . (int)substr($d, 5, 2) . '.';
+    $kkMd = ['', 'jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    $kkLang = fn(string $d) => (int)substr($d, 8, 2) . '. ' . $kkMd[(int)substr($d, 5, 2)] . ' ' . substr($d, 0, 4);
+    $kkStatus = ['fremtid' => 'Ikke begyndt endnu', 'aaben' => 'Åben – flere køb kan komme til', 'lukket' => 'Lukket – beløbet ligger fast',
+        'trukket' => 'Trukket', 'ukendt' => 'Trækket er ikke fundet'];
+    foreach ($ov['konti'] as $k):
+        if (!isset($kkKonti[$k['nummer']])) continue;
+        $egne = array_values(array_filter(array_column($ov['konti'], 'nummer'), fn($n) => $n !== $k['nummer']));
+        $res = array_values(array_filter($k['poster'] ?? [], fn($t) => ($t['status'] ?? '') === 'PDNG'));
+        $kk = kk_data($kkKonti[$k['nummer']], $res, $egne);
+        $kkRaekke = function (array $per, bool $kommende) use ($kr2, $kkDato, $kkLang, $kkStatus) { ?>
+          <details class="kk-periode <?= h($per['status']) ?>">
+            <summary>
+              <span class="kk-traek"><?= $kommende ? 'Trækkes ca. ' : 'Trukket ca. ' ?><b><?= h($kkLang($per['traek'])) ?></b></span>
+              <span class="kk-per small">Køb <?= h($kkDato($per['start'])) ?>–<?= h($kkDato($per['slut'])) ?></span>
+              <span class="kk-sum"><b><?= $kr2($per['sum'] + $per['reserveret']) ?></b> kr.</span>
+              <span class="kk-info small">
+                <?= h($kkStatus[$per['status']]) ?>
+                <?php if ($per['reserveret'] != 0): ?> · heraf reserveret <?= $kr2($per['reserveret']) ?><?php endif; ?>
+                <?php if ($per['trukket'] !== null): ?> · trukket <?= $kr2($per['trukket']) ?><?php if (abs($per['trukket'] - $per['sum']) >= 1): ?> <b class="warn">(forskel <?= $kr2($per['trukket'] - $per['sum']) ?>)</b><?php endif; ?><?php endif; ?>
+                · <?= count($per['poster']) ?> poster
+              </span>
+            </summary>
+            <?php if ($per['poster'] || $per['betalinger']): ?>
+            <div class="scroll"><table class="kv kk-poster">
+              <?php foreach ($per['poster'] as $p): ?>
+                <tr<?= $p['reserveret'] ? ' class="res"' : '' ?>><td><?= h($kkDato($p['dato'])) ?></td><td><?= h($p['tekst']) ?><?= $p['reserveret'] ? ' <span class="small">(reserveret)</span>' : '' ?></td><td class="num<?= $p['beloeb'] < 0 ? '' : ' pos' ?>"><?= $kr2(-$p['beloeb']) ?></td></tr>
+              <?php endforeach; ?>
+              <?php foreach ($per['betalinger'] as $p): ?>
+                <tr class="betaling"><td><?= h($kkDato($p['dato'])) ?></td><td>Indbetaling: <?= h($p['tekst']) ?></td><td class="num"><?= $kr2($p['beloeb']) ?></td></tr>
+              <?php endforeach; ?>
+            </table></div>
+            <?php else: ?><p class="small">Ingen poster endnu.</p><?php endif; ?>
+          </details>
+        <?php }; ?>
+      <section class="card kreditkort">
+        <h2><?= h($k['visnavn']) ?> – kommende træk</h2>
+        <?php foreach ($kk['kommende'] as $per) $kkRaekke($per, true); ?>
+        <?php if ($kk['tidligere']): ?>
+          <details class="kk-tidligere"><summary class="small">Tidligere perioder</summary>
+            <?php foreach ($kk['tidligere'] as $per) $kkRaekke($per, false); ?>
+          </details>
+        <?php endif; ?>
+        <p class="small">Beløbet er køb minus tilbageførsler i perioden, inkl. reserverede beløb. Tryk på en periode for at se posterne.</p>
+      </section>
+    <?php endforeach; ?>
 
     <?php foreach ($ov['konti'] as $k): $main = eb_main_balance($k['saldi']); ?>
       <section class="card bank-konto">

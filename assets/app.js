@@ -695,6 +695,11 @@
     const konti = {};
     f.querySelectorAll('tr[data-nr]').forEach(tr => {
       konti[tr.dataset.nr] = { navn: tr.querySelector('[name=navn]').value, orden: +tr.querySelector('[name=orden]').value || 0 };
+      const kk = tr.querySelector('[name=kreditkort]');
+      if (kk) Object.assign(konti[tr.dataset.nr], {
+        kreditkort: kk.checked ? 1 : 0, skaering: +tr.querySelector('[name=skaering]').value || 20,
+        traek: +tr.querySelector('[name=traek]').value || 1, traektekst: tr.querySelector('[name=traektekst]').value,
+      });
     });
     const budget = f.querySelector('[name=budget]:checked');
     try {

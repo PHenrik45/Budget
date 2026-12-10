@@ -5,6 +5,7 @@ require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/bank.php';
 require __DIR__ . '/lib/match.php';
 require __DIR__ . '/lib/forbrug.php';
+require __DIR__ . '/lib/kreditkort.php';
 
 header('X-Content-Type-Options: nosniff');
 require_access();
@@ -291,6 +292,7 @@ switch ($action) {
     case 'bankkonti_gem': {
         try {
             bankkonti_save((array)($in['konti'] ?? []), isset($in['budget']) && $in['budget'] !== '' ? (string)$in['budget'] : null);
+            kk_save((array)($in['konti'] ?? []));
         } catch (RuntimeException $e) {
             fail($e->getMessage());
         }
