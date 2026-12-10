@@ -179,6 +179,29 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       </table>
     </section>
 
+    <?php
+    // Kommende træk på kreditkort (fx Visa Credit) – samme tal som på Bank-siden, ud fra de gemte data
+    $kkFor = kk_oversigt();
+    $kkKort = ['fremtid' => 'ikke begyndt', 'aaben' => 'åben', 'lukket' => 'fast beløb'];
+    if ($kkFor): ?>
+    <section class="card">
+      <h2>Kommende korttræk</h2>
+      <table class="list kk-forside">
+        <?php foreach ($kkFor as $kc): ?>
+          <?php if (count($kkFor) > 1): ?><tr class="header"><td colspan="3" class="desc"><?= h($kc['navn']) ?></td></tr><?php endif; ?>
+          <?php foreach ($kc['data']['kommende'] as $per): $belob = (int)round($per['sum'] + $per['reserveret']); ?>
+            <tr title="Køb <?= h(kk_dato_lang($per['start'])) ?> – <?= h(kk_dato_lang($per['slut'])) ?><?= $per['reserveret'] != 0 ? ', heraf reserveret ' . h(kr((int)round($per['reserveret']))) : '' ?>">
+              <td class="desc"><a href="?P=6"><?= count($kkFor) > 1 ? '' : h($kc['navn']) . ' ' ?><?= h(kk_dato_lang($per['bankdag'])) ?></a></td>
+              <td class="small kk-st"><?= h($kkKort[$per['status']] ?? '') ?></td>
+              <td class="num"><?= kr($belob) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        <?php endforeach; ?>
+      </table>
+      <p class="hint">Åben = perioden løber stadig, og flere køb kan komme til. Beløbet er inkl. reserverede køb. Tryk for detaljer på Bank-siden.</p>
+    </section>
+    <?php endif; ?>
+
     <section class="card">
       <h2>Konti</h2>
       <div class="scroll">
