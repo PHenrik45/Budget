@@ -179,6 +179,27 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       </table>
     </section>
 
+    <div class="forside-kol">
+    <section class="card">
+      <h2>Konti</h2>
+      <div class="scroll">
+      <table class="list konti-oversigt">
+        <thead><tr><th>Konto</th><th class="num">Md. betaling</th><th class="num">Indsat</th><th class="num">Forbrug</th><th class="num">Saldo</th></tr></thead>
+        <tbody>
+        <?php foreach ($D['konti'] as $kd): $r = $D['kp'][(int)$kd['ID']][$k0] ?? null; if (!$r) continue; ?>
+          <tr>
+            <td class="desc" data-konto="<?= (int)$kd['ID'] ?>"><?= h($kd['Beskrivelse']) ?></td>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="FastIndsat" data-label="' . h($kd['Beskrivelse']) . ': opsparing ' . h(k_label($k0)) . '"', (int)$r['FastIndsat']) ?>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Indsat" data-label="' . h($kd['Beskrivelse']) . ': indsat ' . h(k_label($k0)) . '"', (int)$r['Indsat']) ?>
+            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Forbrug" data-label="' . h($kd['Beskrivelse']) . ': forbrug ' . h(k_label($k0)) . '"', (int)$r['Forbrug']) ?>
+            <td class="num<?= cls_neg($r['efter']) ?>"><?= kr($r['efter']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
     <?php
     // Kommende træk på kreditkort (fx Visa Credit) – samme tal som på Bank-siden, ud fra de gemte data
     $kkFor = kk_oversigt();
@@ -201,26 +222,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <p class="hint">Åben = perioden løber stadig, og flere køb kan komme til. Beløbet er inkl. reserverede køb. Tryk for detaljer på Bank-siden.</p>
     </section>
     <?php endif; ?>
-
-    <section class="card">
-      <h2>Konti</h2>
-      <div class="scroll">
-      <table class="list konti-oversigt">
-        <thead><tr><th>Konto</th><th class="num">Md. betaling</th><th class="num">Indsat</th><th class="num">Forbrug</th><th class="num">Saldo</th></tr></thead>
-        <tbody>
-        <?php foreach ($D['konti'] as $kd): $r = $D['kp'][(int)$kd['ID']][$k0] ?? null; if (!$r) continue; ?>
-          <tr>
-            <td class="desc" data-konto="<?= (int)$kd['ID'] ?>"><?= h($kd['Beskrivelse']) ?></td>
-            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="FastIndsat" data-label="' . h($kd['Beskrivelse']) . ': opsparing ' . h(k_label($k0)) . '"', (int)$r['FastIndsat']) ?>
-            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Indsat" data-label="' . h($kd['Beskrivelse']) . ': indsat ' . h(k_label($k0)) . '"', (int)$r['Indsat']) ?>
-            <?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="Forbrug" data-label="' . h($kd['Beskrivelse']) . ': forbrug ' . h(k_label($k0)) . '"', (int)$r['Forbrug']) ?>
-            <td class="num<?= cls_neg($r['efter']) ?>"><?= kr($r['efter']) ?></td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-      </div>
-    </section>
+    </div>
   </div>
 
 <?php elseif ($page === 2 || $page === 3): ?>
