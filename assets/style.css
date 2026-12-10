@@ -353,3 +353,6 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .kk-poster tr.betaling td { color: #555; }
 .kk-tidligere > summary { cursor: pointer; margin: .3rem 0; }
 @media (max-width: 700px) { .kk-periode > summary { grid-template-columns: 1fr auto; } .kk-per, .kk-info { grid-column: 1 / -1; } }
+.kk-forside a { color: inherit; text-decoration: none; }
+.kk-forside a:hover { text-decoration: underline; }
+.kk-forside .kk-st { padding: 0 .5rem; opacity: .8; }

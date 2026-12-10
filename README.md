@@ -75,6 +75,7 @@ ALTER TABLE BankKonto
   eller banklukkedag (nytårsdag, påske, Kr. himmelfart + fredagen efter, 2. pinsedag, grundlovsdag, 24.–26. og 31. dec.).
 - Bank-siden viser de to kommende træk med det beløb, der ligger nu (inkl. reserverede beløb, vist for sig), og de seneste perioder
   med det faktisk trukne beløb. Tryk på en periode for at se posterne.
+- Forsiden viser de kommende korttræk (dato, status og beløb) i boksen "Kommende korttræk".
 - Indbetalingen til kortet tælles ikke med. Den genkendes, hvis teksten indeholder en søgetekst (valgfri, flere adskilt af `;`),
   nævner kontonummeret på en af dine andre konti, eller har præcis beløbet for den foregående periode tæt på trækdagen.
 

@@ -223,3 +223,38 @@ function kk_save(array $konti): void
             mb_substr(trim((string)($v['traektekst'] ?? '')), 0, 100), budget_nr(), mb_substr((string)$kontonr, 0, 64)]);
     }
 }
+
+/** Dato som "4. jan 2027". */
+function kk_dato_lang(string $d): string
+{
+    static $md = ['', 'jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    return (int)substr($d, 8, 2) . '. ' . $md[(int)substr($d, 5, 2)] . ' ' . substr($d, 0, 4);
+}
+
+/**
+ * Alle kreditkort med deres perioder, ud fra de gemte data (kalder ikke banken). Bruges på Forsiden.
+ * Returnerer [['nummer', 'navn', 'data' => kk_data()], ...]
+ */
+function kk_oversigt(): array
+{
+    $kort = kk_konti();
+    if (!$kort) return [];
+    $meta = bankkonti_meta();
+    $cache = function_exists('eb_load') ? eb_load('bank_cache.json') : [];
+    $bankNavn = $reserverede = [];
+    foreach ($cache['konti'] ?? [] as $k) {
+        $nr = (string)($k['nummer'] ?? '');
+        $bankNavn[$nr] = (string)($k['navn'] ?? '');
+        $reserverede[$nr] = array_values(array_filter($k['poster'] ?? [], fn($t) => ($t['status'] ?? '') === 'PDNG'));
+    }
+    $out = [];
+    foreach ($kort as $nr => $indst) {
+        $egne = array_values(array_filter(array_map('strval', array_keys($meta)), fn($n) => $n !== (string)$nr));
+        $out[] = [
+            'nummer' => (string)$nr,
+            'navn' => $indst['Navn'] !== '' ? $indst['Navn'] : (($bankNavn[$nr] ?? '') ?: 'Kreditkort ' . $nr),
+            'data' => kk_data($indst, $reserverede[$nr] ?? [], $egne),
+        ];
+    }
+    return $out;
+}
