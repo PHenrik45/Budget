@@ -71,7 +71,8 @@ ALTER TABLE BankKonto
 ```
 - Sæt flueben ved **Kreditkort** i Kontoindstillinger og angiv skæringsdag (fx 20) og trækdag (fx 1).
 - Køb og tilbageførsler samles fra skæringsdag til skæringsdag (21.11.–20.12.; posteringer på selve skæringsdagen hører
-  til perioden, der slutter). Summen trækkes omkring trækdagen i måneden efter.
+  til perioden, der slutter). Summen trækkes på trækdagen i måneden efter – eller næste bankdag, hvis trækdagen er en weekend
+  eller banklukkedag (nytårsdag, påske, Kr. himmelfart + fredagen efter, 2. pinsedag, grundlovsdag, 24.–26. og 31. dec.).
 - Bank-siden viser de to kommende træk med det beløb, der ligger nu (inkl. reserverede beløb, vist for sig), og de seneste perioder
   med det faktisk trukne beløb. Tryk på en periode for at se posterne.
 - Indbetalingen til kortet tælles ikke med. Den genkendes, hvis teksten indeholder en søgetekst (valgfri, flere adskilt af `;`),
