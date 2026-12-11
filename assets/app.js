@@ -95,11 +95,28 @@
 
   // ---------------------------------------------------------------- enkelt beløb
   // opts.bankSaldo: vis knappen "Hent fra banken" (budgetkontoens saldo i hele kroner)
+  // opts.tillaeg: vis feltet "Eller læg til", der lægger et beløb (fx "250" eller "250+120-30") til det, der står
   function editAmount(title, value, onSave, opts = {}) {
     const dlg = $('#dlgAmount');
     dlg.querySelector('[data-title]').textContent = title;
     const input = dlg.querySelector('[name=beloeb]');
     input.value = value ?? 0;
+    const tBox = dlg.querySelector('.tillaeg');
+    const tInput = dlg.querySelector('[name=tillaeg]');
+    const tInfo = dlg.querySelector('[data-tillaeg-info]');
+    const grund = value ?? 0;
+    tBox.hidden = !opts.tillaeg;
+    tInput.value = '';
+    tInfo.textContent = '';
+    tInput.oninput = () => {
+      const n = parseSum(tInput.value);
+      if (tInput.value.trim() === '') { input.value = grund; tInfo.textContent = ''; return; }
+      if (n === null) { tInfo.textContent = 'Kan ikke læses som et beløb'; return; }
+      input.value = grund + n;
+      tInfo.textContent = `${fmtKr(grund)} ${n < 0 ? '−' : '+'} ${fmtKr(Math.abs(n))} = ${fmtKr(grund + n)}`;
+    };
+    // Rettes beløbet direkte, gælder tillægget ikke længere
+    input.oninput = () => { if (tInput.value) { tInput.value = ''; tInfo.textContent = ''; } };
     const box = dlg.querySelector('.bank-hent');
     const info = dlg.querySelector('[data-hent-info]');
     box.hidden = !opts.bankSaldo;
@@ -117,6 +134,20 @@
     };
     openDialog(dlg, form => onSave(form.beloeb.value));
   }
+
+  // "250", "1.250,50", "250+120-30" → tal (hele kroner), eller null hvis teksten ikke kan læses
+  function parseSum(txt) {
+    const s = txt.replace(/\s|kr\.?/gi, '').replace(/−/g, '-');
+    if (!/^[-+]?[\d.,]+([-+][\d.,]+)*$/.test(s)) return null;
+    let sum = 0;
+    for (const m of s.matchAll(/([-+]?)([\d.,]+)/g)) {
+      const v = parseFloat(m[2].replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+      if (isNaN(v)) return null;
+      sum += m[1] === '-' ? -v : v;
+    }
+    return Math.round(sum);
+  }
+  const fmtKr = n => n.toLocaleString('da-DK');
 
   const cellValue = el => {
     const t = el.textContent.trim().replace(/\./g, '');
@@ -503,7 +534,8 @@
       editAmount(el.dataset.label, cellValue(el), v => save('saldo', { felt: el.dataset.saldo, k: +el.dataset.k, beloeb: v }),
         { bankSaldo: el.dataset.saldo === 'Saldo' && data.bank && data.bank.saldo });
     } else if (el.dataset.kp) {
-      editAmount(el.dataset.label, cellValue(el), v => save('kontopost', { id: +el.dataset.kp, felt: el.dataset.felt, beloeb: v }));
+      editAmount(el.dataset.label, cellValue(el), v => save('kontopost', { id: +el.dataset.kp, felt: el.dataset.felt, beloeb: v }),
+        { tillaeg: el.dataset.felt === 'Indsat' || el.dataset.felt === 'Forbrug' });
     } else if ('nyPost' in el.dataset) {
       openPost(0);
     } else if ('nyKonto' in el.dataset) {
