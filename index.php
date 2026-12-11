@@ -812,6 +812,10 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   <form method="dialog" class="dlg">
     <h3 data-title></h3>
     <label>Beløb (kr.)<input name="beloeb" inputmode="decimal" autocomplete="off" required></label>
+    <div class="tillaeg" hidden>
+      <label>Eller læg til (kr.)<input name="tillaeg" inputmode="decimal" autocomplete="off" placeholder="fx 250 eller 250+120"></label>
+      <span class="hint" data-tillaeg-info></span>
+    </div>
     <div class="bank-hent" hidden>
       <button type="button" class="btn" data-hent-saldo>Hent fra banken</button>
       <span class="hint" data-hent-info></span>
