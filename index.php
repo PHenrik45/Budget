@@ -13,6 +13,24 @@ header('Referrer-Policy: same-origin');
 require_access();
 start_session();
 
+// Administrator uden valgt budget: vis kun vælgeren – der hentes ingen data uden et nummer
+if (!har_budget()): ?>
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Budget</title>
+<link rel="stylesheet" href="assets/style.css?v=<?= h((string)@filemtime(__DIR__ . '/assets/style.css')) ?>">
+</head>
+<body>
+<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><?= adgang_vaelger() ?></div></header>
+<main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i vælgeren øverst.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
+</body>
+</html>
+<?php exit; endif;
+
 $page = (int)($_GET['P'] ?? 1);
 if (!in_array($page, [1, 2, 3, 4, 5, 6, 7], true)) $page = 1;
 $tilbage = (int)($_GET['t'] ?? 12);   // Trends: antal måneder tilbage
@@ -108,8 +126,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     $prepAntal = $prepAntal1 = 0;
     if (has_table('Prep')) {
         $idag = new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen'));
-        $st = db()->prepare('SELECT COUNT(*), COALESCE(SUM(Udloebsdato <= ?), 0) FROM ' . t('Prep') . ' WHERE Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
-        $st->execute([$idag->modify('+1 month')->format('Y-m-d'), $idag->modify('+2 months')->format('Y-m-d')]);
+        $st = db()->prepare('SELECT COUNT(*), COALESCE(SUM(Udloebsdato <= ?), 0) FROM ' . t('Prep') . ' WHERE BudgetNr = ? AND Aktiv <> 0 AND Udloebsdato IS NOT NULL AND Udloebsdato <= ?');
+        $st->execute([$idag->modify('+1 month')->format('Y-m-d'), budget_nr(), $idag->modify('+2 months')->format('Y-m-d')]);
         [$prepAntal, $prepAntal1] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
     }
     $prepTitel = $prepAntal ? $prepAntal . ($prepAntal === 1 ? ' vare udløber' : ' varer udløber') . ' inden for 2 måneder'
@@ -123,6 +141,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
+  <div class="adgang" title="<?= h(bruger()['navn']) ?>"><?= adgang_vaelger() ?></div>
 </header>
 
 <main id="main" data-csrf="<?= h($_SESSION['csrf']) ?>">
@@ -372,8 +391,12 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <?php if (!has_table('Prep')): ?>
   <p class="hint">Tabellen til varer er ikke sat op. Tilføj <code>'Prep' => 'tabelnavn'</code> under <code>'tables'</code> i config.php.</p>
 <?php else:
-    $prep = db()->query('SELECT * FROM ' . t('Prep') . ' ORDER BY Udloebsdato IS NULL, Udloebsdato, Kategori, Vare')->fetchAll();
-    $kategorier = db()->query('SELECT DISTINCT Kategori FROM ' . t('Prep') . " WHERE Kategori <> '' ORDER BY Kategori")->fetchAll(PDO::FETCH_COLUMN);
+    $st = db()->prepare('SELECT * FROM ' . t('Prep') . ' WHERE BudgetNr = ? ORDER BY Udloebsdato IS NULL, Udloebsdato, Kategori, Vare');
+    $st->execute([budget_nr()]);
+    $prep = $st->fetchAll();
+    $st = db()->prepare('SELECT DISTINCT Kategori FROM ' . t('Prep') . " WHERE BudgetNr = ? AND Kategori <> '' ORDER BY Kategori");
+    $st->execute([budget_nr()]);
+    $kategorier = $st->fetchAll(PDO::FETCH_COLUMN);
     $idag = new DateTimeImmutable('today', new DateTimeZone('Europe/Copenhagen'));
     $snart = $idag->modify('+2 months');
     $antalUdloebet = $antalSnart = 0;
@@ -697,7 +720,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <input type="hidden" name="P" value="7"><input type="hidden" name="per" value="<?= $fbDage ?>"><input type="hidden" name="vis" value="<?= $fbVis ?>">
         <label class="check">Konto
           <select name="konto" data-autosubmit>
-            <?php foreach ($fbKonti as $nr => $m): ?><option value="<?= h($nr) ?>"<?= $nr === $fbKonto ? ' selected' : '' ?>><?= h($m['Navn'] !== '' ? $m['Navn'] : $nr) ?></option><?php endforeach; ?>
+            <?php foreach ($fbKonti as $nr => $m): $nr = (string)$nr; ?><option value="<?= h($nr) ?>"<?= $nr === $fbKonto ? ' selected' : '' ?>><?= h($m['Navn'] !== '' ? $m['Navn'] : $nr) ?></option><?php endforeach; ?>
           </select>
         </label>
       </form>

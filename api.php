@@ -102,10 +102,10 @@ function move_def(int $id, $efter): void
     array_splice($rest, $pos, 0, $block);
 
     $old = array_combine($ids, array_map(fn($r) => (int)$r['Orden'], $rows));
-    $upd = $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = ? WHERE ID = ?');
+    $upd = $pdo->prepare('UPDATE ' . t('Def') . ' SET Orden = ? WHERE ID = ? AND BudgetNr = ?');
     foreach ($rest as $i => $rid) {
         $orden = ($i + 1) * 10;
-        if ($old[$rid] !== $orden) $upd->execute([$orden, $rid]);
+        if ($old[$rid] !== $orden) $upd->execute([$orden, $rid, budget_nr()]);
     }
 }
 
@@ -124,7 +124,8 @@ switch ($action) {
         $st->execute([(int)($in['id'] ?? 0), $nr]);
         $p = $st->fetch() ?: fail('Posten findes ikke');
         $new = $p['Afstemt'] ? 0 : 1;
-        $pdo->prepare('UPDATE ' . t('Poster') . ' SET Afstemt = ? WHERE ID = ?')->execute([$new, $p['ID']]);
+        $pdo->prepare('UPDATE ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID SET p.Afstemt = ? WHERE p.ID = ? AND d.BudgetNr = ?')
+            ->execute([$new, $p['ID'], $nr]);
 
         // Månedens 0-poster følger med: når det sidste beløb ≠ 0 er afstemt, afstemmes alle 0-poster,
         // så man kan se, at intet resterer. Fjernes afstemningen af et beløb, fjernes den også fra 0-posterne.
@@ -159,12 +160,13 @@ switch ($action) {
             if ($id) {
                 $old = own_def($id);
                 $sets = implode(', ', array_map(fn($m) => "`$m` = ?", MONTHS));
-                $pdo->prepare('UPDATE ' . t('Def') . " SET Beskrivelse = ?, Aktiv = ?, Header = ?, $sets WHERE ID = ?")
-                    ->execute(array_merge([$navn, $aktiv, $header], array_values($md), [$id]));
+                $pdo->prepare('UPDATE ' . t('Def') . " SET Beskrivelse = ?, Aktiv = ?, Header = ?, $sets WHERE ID = ? AND BudgetNr = ?")
+                    ->execute(array_merge([$navn, $aktiv, $header], array_values($md), [$id, $nr]));
                 // Post gjort til overskrift: fjern dens kommende, ikke-afstemte poster. Tidligere måneder bevares.
                 if ($header && !$old['Header']) {
-                    $pdo->prepare('DELETE FROM ' . t('Poster') . ' WHERE PostDefID = ? AND (Aar * 12 + Maaned - 1) >= ? AND Afstemt = 0')
-                        ->execute([$id, $k0]);
+                    $pdo->prepare('DELETE p FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID
+                                   WHERE p.PostDefID = ? AND d.BudgetNr = ? AND (p.Aar * 12 + p.Maaned - 1) >= ? AND p.Afstemt = 0')
+                        ->execute([$id, $nr, $k0]);
                 }
                 $newId = $id;
             } else {
@@ -187,9 +189,10 @@ switch ($action) {
             // Alle 12 måneders poster (også den aktuelle måned) får beløbene fra standardbudgettet.
             // En afstemt post med beløb beholder sin afstemning. En afstemt 0-post er blot en markering af,
             // at intet resterer; får den et beløb, er den ikke længere afstemt.
-            $st = $pdo->prepare('SELECT ID, Aar, Maaned, Beloeb, Afstemt FROM ' . t('Poster') . ' WHERE PostDefID = ? AND (Aar * 12 + Maaned - 1) BETWEEN ? AND ?');
-            $st->execute([$newId, $k0, $k0 + 11]);
-            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ?, Afstemt = ? WHERE ID = ?');
+            $st = $pdo->prepare('SELECT p.ID, p.Aar, p.Maaned, p.Beloeb, p.Afstemt FROM ' . t('Poster') . ' p JOIN ' . t('Def') . ' d ON d.ID = p.PostDefID
+                                 WHERE p.PostDefID = ? AND d.BudgetNr = ? AND (p.Aar * 12 + p.Maaned - 1) BETWEEN ? AND ?');
+            $st->execute([$newId, $nr, $k0, $k0 + 11]);
+            $upd = $pdo->prepare('UPDATE ' . t('Poster') . ' SET Beloeb = ?, Afstemt = ? WHERE ID = ?');   // ID'er fra forespørgslen ovenfor (eget budget)
             foreach ($st->fetchAll() as $r) {
                 $k = mk((int)$r['Aar'], (int)$r['Maaned']);
                 $ny = $md[k_col($k)];
@@ -216,15 +219,17 @@ switch ($action) {
         $aktiv = !empty($in['aktiv']) ? 1 : 0;
         if ($id) {
             $old = own_konto($id);
-            $pdo->prepare('UPDATE ' . t('KontoDef') . ' SET Beskrivelse = ?, MdIndbetaling = ?, Aktiv = ? WHERE ID = ?')->execute([$navn, $mdInd, $aktiv, $id]);
+            $pdo->prepare('UPDATE ' . t('KontoDef') . ' SET Beskrivelse = ?, MdIndbetaling = ?, Aktiv = ? WHERE ID = ? AND BudgetNr = ?')->execute([$navn, $mdInd, $aktiv, $id, $nr]);
             $kExpr = '(Aar * 12 + Maaned - 1)';
             if (!empty($in['opdater_fremtid']) && $mdInd !== (int)$old['MdIndbetaling']) {
-                $pdo->prepare('UPDATE ' . t('KontoPoster') . " SET FastIndsat = ? WHERE KontoDefID = ? AND $kExpr >= ?")->execute([$mdInd, $id, $k0]);
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . " kd ON kd.ID = kp.KontoDefID SET kp.FastIndsat = ?
+                               WHERE kp.KontoDefID = ? AND kd.BudgetNr = ? AND (kp.Aar * 12 + kp.Maaned - 1) >= ?")->execute([$mdInd, $id, $nr, $k0]);
             }
             if (array_key_exists('startsaldo', $in) && $in['startsaldo'] !== null && $in['startsaldo'] !== '') {
                 ensure_rows($k0);
-                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' SET SaldoFoer = ? WHERE KontoDefID = ? AND Aar = ? AND Maaned = ?')
-                    ->execute([amount($in['startsaldo']), $id, k_year($k0), k_month($k0)]);
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . ' kd ON kd.ID = kp.KontoDefID SET kp.SaldoFoer = ?
+                               WHERE kp.KontoDefID = ? AND kd.BudgetNr = ? AND kp.Aar = ? AND kp.Maaned = ?')
+                    ->execute([amount($in['startsaldo']), $id, $nr, k_year($k0), k_month($k0)]);
             }
             rechain_konto($id, $k0);
         } else {
@@ -238,8 +243,9 @@ switch ($action) {
             ensure_rows($k0);
             $start = amount($in['startsaldo'] ?? 0);
             if ($start !== 0) {
-                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' SET SaldoFoer = ? WHERE KontoDefID = ? AND Aar = ? AND Maaned = ?')
-                    ->execute([$start, $id, k_year($k0), k_month($k0)]);
+                $pdo->prepare('UPDATE ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . ' kd ON kd.ID = kp.KontoDefID SET kp.SaldoFoer = ?
+                               WHERE kp.KontoDefID = ? AND kd.BudgetNr = ? AND kp.Aar = ? AND kp.Maaned = ?')
+                    ->execute([$start, $id, $nr, k_year($k0), k_month($k0)]);
                 rechain_konto($id, $k0);
             }
         }
@@ -253,7 +259,8 @@ switch ($action) {
         $st = $pdo->prepare('SELECT kp.*, (kp.Aar * 12 + kp.Maaned - 1) AS k FROM ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . ' kd ON kd.ID = kp.KontoDefID WHERE kp.ID = ? AND kd.BudgetNr = ?');
         $st->execute([(int)($in['id'] ?? 0), $nr]);
         $r = $st->fetch() ?: fail('Kontoposten findes ikke');
-        $pdo->prepare('UPDATE ' . t('KontoPoster') . " SET `$felt` = ? WHERE ID = ?")->execute([amount($in['beloeb'] ?? 0), $r['ID']]);
+        $pdo->prepare('UPDATE ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . " kd ON kd.ID = kp.KontoDefID SET kp.`$felt` = ? WHERE kp.ID = ? AND kd.BudgetNr = ?")
+            ->execute([amount($in['beloeb'] ?? 0), $r['ID'], $nr]);
         rechain_konto((int)$r['KontoDefID'], (int)$r['k']);
         out();
     }
@@ -270,7 +277,7 @@ switch ($action) {
             $st->execute([$nr, k_year($k), k_month($k)]);
             $id = $st->fetchColumn();
             if ($id) {
-                $pdo->prepare('UPDATE ' . t('Saldo') . " SET `$felt` = ? WHERE ID = ?")->execute([$v, $id]);
+                $pdo->prepare('UPDATE ' . t('Saldo') . " SET `$felt` = ? WHERE ID = ? AND BudgetNr = ?")->execute([$v, $id, $nr]);
             } else {
                 $row = ['Saldo' => 0, 'Loen1' => 0, 'Loen2' => 0];
                 $row[$felt] = $v;
@@ -329,7 +336,11 @@ switch ($action) {
 
     case 'forbrug_regel_slet': {
         if (!forbrug_regler_ok()) fail("Tabellen 'ForbrugRegel' mangler i config.php");
-        forbrug_regel_slet((int)($in['id'] ?? 0));
+        try {
+            forbrug_regel_slet((int)($in['id'] ?? 0));
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
         out();
     }
 
@@ -351,16 +362,14 @@ switch ($action) {
         $aktiv = !empty($in['aktiv']) ? 1 : 0;
         $id = (int)($in['id'] ?? 0);
         if ($id) {
-            $st = $pdo->prepare('UPDATE ' . t('Prep') . ' SET Kategori = ?, Vare = ?, Antal = ?, Udloebsdato = ?, Aktiv = ? WHERE ID = ?');
-            $st->execute([$kategori, $vare, $antal, $dato, $aktiv, $id]);
-            if (!$st->rowCount()) {
-                $chk = $pdo->prepare('SELECT 1 FROM ' . t('Prep') . ' WHERE ID = ?');
-                $chk->execute([$id]);
-                if (!$chk->fetchColumn()) fail('Varen findes ikke');
-            }
+            $chk = $pdo->prepare('SELECT 1 FROM ' . t('Prep') . ' WHERE ID = ? AND BudgetNr = ?');
+            $chk->execute([$id, $nr]);
+            if (!$chk->fetchColumn()) fail('Varen findes ikke');
+            $pdo->prepare('UPDATE ' . t('Prep') . ' SET Kategori = ?, Vare = ?, Antal = ?, Udloebsdato = ?, Aktiv = ? WHERE ID = ? AND BudgetNr = ?')
+                ->execute([$kategori, $vare, $antal, $dato, $aktiv, $id, $nr]);
         } else {
-            $pdo->prepare('INSERT INTO ' . t('Prep') . ' (Kategori, Vare, Antal, Udloebsdato, Aktiv) VALUES (?,?,?,?,?)')
-                ->execute([$kategori, $vare, $antal, $dato, $aktiv]);
+            $pdo->prepare('INSERT INTO ' . t('Prep') . ' (Kategori, Vare, Antal, Udloebsdato, Aktiv, BudgetNr) VALUES (?,?,?,?,?,?)')
+                ->execute([$kategori, $vare, $antal, $dato, $aktiv, $nr]);
             $id = (int)$pdo->lastInsertId();
         }
         out(['ok' => true, 'id' => $id]);
@@ -369,8 +378,8 @@ switch ($action) {
     // Prep: slet en vare
     case 'prep_slet': {
         if (!has_table('Prep')) fail("Tabellen 'Prep' mangler i config.php");
-        $st = $pdo->prepare('DELETE FROM ' . t('Prep') . ' WHERE ID = ?');
-        $st->execute([(int)($in['id'] ?? 0)]);
+        $st = $pdo->prepare('DELETE FROM ' . t('Prep') . ' WHERE ID = ? AND BudgetNr = ?');
+        $st->execute([(int)($in['id'] ?? 0), $nr]);
         if (!$st->rowCount()) fail('Varen findes ikke');
         out();
     }

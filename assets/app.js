@@ -15,12 +15,28 @@
     toast.t = setTimeout(() => (t.className = ''), err || long ? 5000 : 1800);
   }
 
+  // Det fælles adgangssystem sender en ikke-tilmeldt enhed videre til tilmeldingen (eller viser en 403-side).
+  // Ved fetch ses det som et omdirigeret svar eller et svar, der ikke er JSON.
+  const TILMELD = '/Web/admin/tilmeld.php';
+  function adgangTjek(res) {
+    const json = (res.headers.get('Content-Type') || '').includes('application/json');
+    // Siden genindlæses, så adgangssystemet selv sender videre til tilmeldingen med siden (ikke api.php) som returadresse
+    if (res.redirected && !json) { location.reload(); return false; }
+    if (!json && res.status === 403) { location.reload(); return false; }   // ingen adgang: vis adgangssystemets side
+    return true;
+  }
+
   async function api(action, body) {
     const res = await fetch('api.php?action=' + encodeURIComponent(action), {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
       body: JSON.stringify(body),
     });
+    if (!adgangTjek(res)) throw new Error('Du skal tilmelde enheden igen');
+    if (!(res.headers.get('Content-Type') || '').includes('application/json')) {
+      if (res.status < 500) location.href = TILMELD;   // fx adgangssystemets side i stedet for JSON
+      throw new Error('Uventet svar fra serveren');
+    }
     const out = await res.json().catch(() => ({ error: 'Uventet svar fra serveren' }));
     if (!res.ok || out.error) throw new Error(out.error || 'Der opstod en fejl');
     return out;
@@ -32,6 +48,7 @@
     // Søgefelter og filtre (data-persist) beholder deres værdi, når indholdet hentes igen
     const kept = Object.fromEntries([...main.querySelectorAll('[data-persist]')].map(e => [e.dataset.persist, e.type === 'checkbox' ? e.checked : e.value]));
     const res = await fetch(location.href, { credentials: 'same-origin', cache: 'no-store' });
+    if (res.redirected && !new URL(res.url).pathname.endsWith(location.pathname)) { location.href = res.url; return; }
     if (!res.ok) { location.reload(); return; }
     const html = await res.text();
     const doc = new DOMParser().parseFromString(html, 'text/html');

@@ -6,7 +6,13 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 - Kræver PHP 8.1+ med `pdo_mysql`.
 - `config.php` (database, mail og tabelnavne) ligger kun på serveren og er ikke i git. Se `config.example.php`.
   Siden leder efter `config.php` i sin egen mappe og op til tre mapper længere oppe.
-- Kun IP-adresser i IP-tabellen har adgang. Ved besøg fra en ukendt IP sendes en mail (højst én pr. IP pr. døgn), hvis mail er slået til.
+- **Adgang** styres af domænets fælles adgangssystem (`public_html/Web/admin/adgang.php`), som kaldes nederst i `lib/app.php`,
+  så alle sider og endpoints (`index.php`, `api.php`, `bank.php`) er beskyttet. Brugere tilmelder deres enhed på `/Web/admin/tilmeld.php`.
+  Administratoren giver adgang i admin-siden → projektet Budget → fanen **Adgang** → bruger og nummer.
+  **Nummeret er budgetnummeret (`BudgetNr`)**: alle data læses og ændres kun for det valgte nummer. Har en bruger flere numre,
+  vises en vælger øverst til højre. En administrator uden valgt nummer ser kun vælgeren.
+- Filerne i `lib/` kan kun includes (direkte kald giver 404).
+- Indtil videre kræves desuden, at IP-adressen står i IP-tabellen (fjernes, når brugerstyringen er taget i brug).
 - Deploy sker automatisk via FTP ved push til `main`.
 
 ## Sådan virker det
@@ -43,7 +49,9 @@ tilknyttede konti i "restricted" produktion).
 - Opsætning: `'enablebanking' => ['app_id' => …, 'key_file' => 'Cert/<app_id>.pem']` i `config.php`.
   Redirect-URL i applikationen: `…/bank.php`. Applikationen skal aktiveres med "Activate by linking accounts".
 - Den private nøgle lægges i en spærret mappe (fx `Cert/` med `Require all denied`) eller uden for `public_html`.
-- Forbindelsen gemmes i `data/bank.json`, hentede data gemmes i `data/bank_cache.json` (begge spærret og ikke i git).
+- Hvert budget har sin egen forbindelse: `data/bank_<BudgetNr>.json` og hentede data i `data/bank_cache_<BudgetNr>.json` (spærret og ikke i git).
+  En tidligere fælles `data/bank.json` flyttes automatisk til budgettet med det laveste BudgetNr.
+  Enable Banking-applikationen er fælles; i "restricted" produktion kan kun konti, der er knyttet til applikationen, forbindes.
 - Samtykket gælder op til 180 dage; derefter fornyes det med MitID via "Forny forbindelse".
 - Posteringer vises pr. konto ved tryk på "Vis posteringer" med seneste måned forvalgt; der kan søges og filtreres på periode, ind/ud og reserverede, og summer vises for det viste.
 - **Statuslinje** øverst på Bank-siden: grøn = forbindelsen virker, gul = banken svarer ikke (typisk nedbrud hos banken; de senest hentede tal vises) eller samtykket udløber inden 14 dage, rød = forbindelsen skal fornyes. Ved gul og rød vises en prik ved Bank i menuen. Bygger kun på sidens egne hentninger (kalder ikke banken).

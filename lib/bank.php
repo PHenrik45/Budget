@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Bankdata via Enable Banking (PSD2 kontoinformation).
  *
@@ -36,13 +39,38 @@ function eb_config(): ?array
     ];
 }
 
+/**
+ * Filen til et budgets bankdata: bank.json → data/bank_<BudgetNr>.json (forbindelse, gemte data og ventende
+ * godkendelse ligger pr. budget, så brugere med hvert sit budget har hver sin bankforbindelse).
+ */
 function eb_data_file(string $name): string
 {
     $dir = dirname(__DIR__) . '/data';
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
     // Mappen skal altid være spærret for webadgang, også hvis den er slettet og oprettet igen
     if (!is_file($dir . '/.htaccess')) @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n");
-    return $dir . '/' . $name;
+    eb_migrer_faelles($dir);
+    return $dir . '/' . preg_replace('/\.json$/', '', $name) . '_' . budget_nr() . '.json';
+}
+
+/**
+ * Før brugerstyringen lå der én fælles forbindelse (data/bank.json). Den hørte til det budget, siden dengang viste
+ * (det laveste BudgetNr i Def), og flyttes én gang over til det budgets egne filer.
+ */
+function eb_migrer_faelles(string $dir): void
+{
+    static $tjekket = false;
+    if ($tjekket || !is_file($dir . '/bank.json')) return;
+    $tjekket = true;
+    $nr = db()->query('SELECT MIN(BudgetNr) FROM ' . t('Def'))->fetchColumn();
+    if ($nr === null || $nr === false) return;
+    foreach (['bank', 'bank_cache'] as $n) {
+        $fra = "$dir/$n.json";
+        $til = "$dir/{$n}_" . (int)$nr . '.json';
+        if (is_file($fra) && !is_file($til)) @rename($fra, $til);
+        elseif (is_file($fra)) @unlink($fra);
+    }
+    @unlink($dir . '/bank_pending.json');
 }
 
 function eb_load(string $name): array

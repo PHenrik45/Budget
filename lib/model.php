@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Datalag: opretter manglende poster for de næste 12 måneder og beregner
  * alle tal til Forside, Budget og Konti.
@@ -81,8 +84,9 @@ function rechain_konto(int $kontoId, int $fromK): void
 {
     $pdo = db();
     $kExpr = '(Aar * 12 + Maaned - 1)';
-    $st = $pdo->prepare("SELECT *, $kExpr AS k FROM " . t('KontoPoster') . " WHERE KontoDefID = ? AND $kExpr >= ? ORDER BY Aar, Maaned");
-    $st->execute([$kontoId, $fromK]);
+    $st = $pdo->prepare('SELECT kp.*, (kp.Aar * 12 + kp.Maaned - 1) AS k FROM ' . t('KontoPoster') . ' kp JOIN ' . t('KontoDef') . ' kd ON kd.ID = kp.KontoDefID
+                         WHERE kp.KontoDefID = ? AND kd.BudgetNr = ? AND (kp.Aar * 12 + kp.Maaned - 1) >= ? ORDER BY kp.Aar, kp.Maaned');
+    $st->execute([$kontoId, budget_nr(), $fromK]);
     $rows = $st->fetchAll();
     if (!$rows) return;
     $upd = $pdo->prepare('UPDATE ' . t('KontoPoster') . ' SET SaldoFoer = ? WHERE ID = ?');
