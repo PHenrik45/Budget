@@ -36,7 +36,7 @@ return [
     ],
 
     // Valgfrit:
-    // 'budgetnr'   => 1,      // hvilket budget (BudgetNr) der vises. Standard: det laveste i Def.
+    // Budgettet (BudgetNr) bestemmes af det fælles adgangssystem (admin-siden → projektet → fanen Adgang).
     // 'ip_kontrol' => false,  // slå IP-kontrollen fra
     // 'minimum_saldo' => 500, // laveste 'Saldo før konti' i de 12 måneder
 

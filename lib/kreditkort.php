@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Kreditkort (fx Visa Credit): køb og tilbageførsler samles fra skæringsdag til skæringsdag
  * (fx 21.11.–20.12.; posteringer på selve skæringsdagen hører til perioden, der slutter), og summen trækkes

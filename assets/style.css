@@ -357,3 +357,8 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .kk-forside a:hover { text-decoration: underline; }
 .kk-forside .kk-st { padding: 0 .5rem; opacity: .8; }
 .forside-kol { display: flex; flex-direction: column; gap: .8rem; max-width: 100%; }
+
+/* Det fælles adgangssystems vælger af budget (nummer) i sidehovedet */
+.topbar .adgang { font-size: .9rem; }
+.topbar .adgang:empty { display: none; }
+.topbar .adgang select { font: inherit; padding: .1rem .3rem; }

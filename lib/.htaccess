@@ -1,1 +1,5 @@
+# Filerne her må kun includes: direkte kald giver 404 (og nægtes under alle omstændigheder)
+<IfModule mod_alias.c>
+    RedirectMatch 404 .*
+</IfModule>
 Require all denied

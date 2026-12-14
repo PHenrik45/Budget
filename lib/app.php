@@ -1,8 +1,15 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Fælles kode: konfiguration, database, adgangskontrol og budgetmåneder.
+ *
+ * Adgang: domænets fælles adgangssystem (public_html/Web/admin/adgang.php) kaldes nederst i denne fil,
+ * så alle sider og endpoints (index.php, api.php, bank.php) er beskyttet, før der sendes output.
+ * Brugerens nummer fra adgangssystemet er budgetnummeret (BudgetNr) – se budget_nr().
  *
  * Måneder håndteres internt som et heltal  k = År * 12 + (Måned - 1),
  * så man kan lægge måneder til og trække fra uden at tænke på årsskift.
@@ -88,13 +95,28 @@ function kr(int $v): string
     return number_format($v, 0, ',', '.');
 }
 
+/** Den bruger, adgangssystemet har godkendt for denne forespørgsel. */
+function bruger(): array
+{
+    return $GLOBALS['BUDGET_BRUGER'] ?? fatal('Adgangssystemet er ikke indlæst.', 500);
+}
+
+/**
+ * Budgetnummeret (BudgetNr), alle data begrænses til. Kommer KUN fra adgangssystemets valgte nummer –
+ * aldrig fra GET, POST, cookies eller JavaScript. Er der intet nummer (kun muligt for en administrator),
+ * stoppes forespørgslen med en besked i stedet for at hente data uden filter.
+ */
 function budget_nr(): int
 {
-    static $nr = null;
-    if ($nr !== null) return $nr;
-    if (isset(config()['budgetnr'])) return $nr = (int)config()['budgetnr'];
-    $v = db()->query('SELECT MIN(BudgetNr) FROM ' . t('Def'))->fetchColumn();
-    return $nr = $v === null || $v === false ? 1 : (int)$v;
+    $n = bruger()['nummer'] ?? null;
+    if ($n === null) fatal('Vælg et budget (nummer) øverst på siden for at se data.', 409);
+    return (int)$n;
+}
+
+/** Om der er valgt et budgetnummer (kun en administrator kan stå uden). */
+function har_budget(): bool
+{
+    return (bruger()['nummer'] ?? null) !== null;
 }
 
 // ---------------------------------------------------------------- måneder
@@ -167,7 +189,11 @@ function notify_unknown_ip(string $ip): void
 
 function start_session(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) return;
+    // Adgangssystemet bruger selv sessionen. Startes den ikke af det, startes den her – aldrig to gange.
+    if (session_status() !== PHP_SESSION_NONE) {
+        if (session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        return;
+    }
     session_name('budget_sid');
     session_set_cookie_params([
         'lifetime' => 0,
@@ -193,3 +219,11 @@ function with_lock(callable $fn)
         $pdo->query("SELECT RELEASE_LOCK('budget_" . budget_nr() . "')")->fetchColumn();
     }
 }
+
+// ---------------------------------------------------------------- fælles adgangssystem
+
+// Kræver tilmeldt enhed og adgang til projektet. Ellers sender adgang_kraev() brugeren til tilmeldingen
+// (303) eller viser en 403-side og stopper. Projektnavnet findes ud fra mappenavnet (Web/Budget, Prod/Budget).
+require dirname(__DIR__, 3) . '/Web/admin/adgang.php';
+$GLOBALS['BUDGET_BRUGER'] = adgang_kraev();
+header('Cache-Control: no-store, no-cache, must-revalidate, private');

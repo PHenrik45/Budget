@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Forbrugsanalyse: udgifter på en bankkonto lagt sammen pr. butik over en valgt periode.
  * Bruger posteringerne gemt i BankPostering (se lib/match.php), så banken ikke kaldes.
@@ -92,6 +95,9 @@ function forbrug_regel_gem(int $id, string $moenster, string $butik, string $kat
     $kategori = mb_substr(trim($kategori), 0, 60);
     $pdo = db();
     if ($id) {
+        $chk = $pdo->prepare('SELECT 1 FROM ' . t('ForbrugRegel') . ' WHERE ID = ? AND BudgetNr = ?');
+        $chk->execute([$id, budget_nr()]);
+        if (!$chk->fetchColumn()) throw new RuntimeException('Reglen findes ikke');
         $st = $pdo->prepare('UPDATE ' . t('ForbrugRegel') . ' SET Moenster = ?, Butik = ?, Kategori = ? WHERE ID = ? AND BudgetNr = ?');
         $st->execute([$moenster, $butik, $kategori, $id, budget_nr()]);
         return $id;
@@ -103,7 +109,9 @@ function forbrug_regel_gem(int $id, string $moenster, string $butik, string $kat
 
 function forbrug_regel_slet(int $id): void
 {
-    db()->prepare('DELETE FROM ' . t('ForbrugRegel') . ' WHERE ID = ? AND BudgetNr = ?')->execute([$id, budget_nr()]);
+    $st = db()->prepare('DELETE FROM ' . t('ForbrugRegel') . ' WHERE ID = ? AND BudgetNr = ?');
+    $st->execute([$id, budget_nr()]);
+    if (!$st->rowCount()) throw new RuntimeException('Reglen findes ikke');
 }
 
 // ---------------------------------------------------------------- analyse
@@ -114,6 +122,8 @@ function forbrug_regel_slet(int $id): void
  */
 function forbrug_data(string $konto, int $dage): array
 {
+    // Kun dette budgets egne bankkonti
+    if (!isset(bankkonti_meta()[$konto])) return ['butikker' => [], 'kategorier' => [], 'total' => 0.0, 'antal' => 0, 'fra' => '', 'til' => '', 'foerste' => null];
     $tz = new DateTimeZone('Europe/Copenhagen');
     $til = new DateTimeImmutable('today', $tz);
     $fra = $til->modify('-' . ($dage - 1) . ' days');

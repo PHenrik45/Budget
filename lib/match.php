@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Filen må kun includes, aldrig kaldes direkte
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
 /*
  * Kobling mellem bankposteringer og budgetposter.
  *
@@ -138,7 +141,9 @@ function match_variabel(): array
 {
     if (!bank_tables_ok()) return [];
     $out = [];
-    foreach (db()->query('SELECT PostDefID FROM ' . t('DefIndstilling') . ' WHERE VariabeltBeloeb = 1') as $r) $out[(int)$r['PostDefID']] = true;
+    $st = db()->prepare('SELECT di.PostDefID FROM ' . t('DefIndstilling') . ' di JOIN ' . t('Def') . ' d ON d.ID = di.PostDefID WHERE di.VariabeltBeloeb = 1 AND d.BudgetNr = ?');
+    $st->execute([budget_nr()]);
+    foreach ($st->fetchAll() as $r) $out[(int)$r['PostDefID']] = true;
     return $out;
 }
 
@@ -147,9 +152,9 @@ function match_status(int $kFrom, int $kTo): array
 {
     if (!bank_tables_ok()) return [];
     $st = db()->prepare('SELECT pd.PostDefID, (pd.Aar * 12 + pd.Maaned - 1) AS k, SUM(bp.Beloeb) AS s, COUNT(*) AS n
-        FROM ' . t('PosteringDef') . ' pd JOIN ' . t('BankPostering') . ' bp ON bp.ID = pd.BankPosteringID
-        WHERE pd.PostDefID > 0 AND (pd.Aar * 12 + pd.Maaned - 1) BETWEEN ? AND ? GROUP BY pd.PostDefID, k');
-    $st->execute([$kFrom, $kTo]);
+        FROM ' . t('PosteringDef') . ' pd JOIN ' . t('BankPostering') . ' bp ON bp.ID = pd.BankPosteringID JOIN ' . t('Def') . ' d ON d.ID = pd.PostDefID
+        WHERE d.BudgetNr = ? AND (pd.Aar * 12 + pd.Maaned - 1) BETWEEN ? AND ? GROUP BY pd.PostDefID, k');
+    $st->execute([budget_nr(), $kFrom, $kTo]);
     $out = [];
     foreach ($st->fetchAll() as $r) $out[(int)$r['PostDefID']][(int)$r['k']] = ['betalt' => (int)round(-(float)$r['s']), 'antal' => (int)$r['n']];
     return $out;
@@ -174,18 +179,29 @@ function match_data(int $defId, int $k0): array
     $konto = budgetkonto_nr();
     if (!$konto) return ['aktiv' => false, 'grund' => 'Vælg en budgetkonto under Kontoindstillinger på Bank-siden.'];
     $pdo = db();
-    $st = $pdo->prepare('SELECT bp.ID, bp.Dato, bp.Beloeb, bp.Tekst, bp.Modpart, bp.Type, pd.PostDefID, pd.Manuel, d.Beskrivelse AS AndenPost
+    $nr = budget_nr();
+    $st = $pdo->prepare('SELECT bp.ID, bp.Dato, bp.Beloeb, bp.Tekst, bp.Modpart, bp.Type, pd.PostDefID, pd.Manuel, d.Beskrivelse AS AndenPost, d.BudgetNr AS DefBudget
         FROM ' . t('BankPostering') . ' bp
+        JOIN ' . t('BankKonto') . ' bk ON bk.Kontonummer = bp.Kontonummer AND bk.BudgetNr = ?
         LEFT JOIN ' . t('PosteringDef') . ' pd ON pd.BankPosteringID = bp.ID
         LEFT JOIN ' . t('Def') . ' d ON d.ID = pd.PostDefID
         WHERE bp.Kontonummer = ? ORDER BY bp.Dato DESC, bp.ID DESC LIMIT 2000');
-    $st->execute([$konto]);
+    $st->execute([$nr, $konto]);
+    $rows = $st->fetchAll();
+    // En postering, der er koblet til et andet budgets post (fælles bankkonto), vises uden den posts navn
+    foreach ($rows as &$r) {
+        if ($r['PostDefID'] !== null && (int)$r['PostDefID'] > 0 && (int)$r['DefBudget'] !== $nr) {
+            $r['PostDefID'] = -1;
+            $r['AndenPost'] = 'et andet budget';
+        }
+    }
+    unset($r);
     $poster = array_map(fn($r) => [
         'id' => (int)$r['ID'], 'dato' => $r['Dato'], 'beloeb' => (float)$r['Beloeb'], 'tekst' => $r['Tekst'], 'modpart' => $r['Modpart'],
         'type' => $r['Type'], 'def' => $r['PostDefID'] === null ? null : (int)$r['PostDefID'], 'manuel' => (bool)$r['Manuel'],
         'anden' => $r['PostDefID'] !== null && (int)$r['PostDefID'] !== $defId && (int)$r['PostDefID'] > 0 ? (string)$r['AndenPost'] : '',
         'k' => k_for_date($r['Dato']),
-    ], $st->fetchAll());
+    ], $rows);
 
     $st = $pdo->prepare('SELECT Moenster FROM ' . t('PostMatch') . ' WHERE PostDefID = ? ORDER BY ID');
     $st->execute([$defId]);
@@ -214,16 +230,22 @@ function match_save(int $defId, array $valgte, array $fravalgte, array $regler, 
 {
     if (!bank_tables_ok()) throw new RuntimeException('Bank-tabellerne er ikke sat op i config.php.');
     $pdo = db();
-    $hent = $pdo->prepare('SELECT ID, Dato FROM ' . t('BankPostering') . ' WHERE ID = ?');
+    $nr = budget_nr();
+    // Kun posteringer på dette budgets egne bankkonti, og ikke posteringer, et andet budget har koblet til sine poster
+    $hent = $pdo->prepare('SELECT bp.ID, bp.Dato, d.BudgetNr AS DefBudget FROM ' . t('BankPostering') . ' bp
+        JOIN ' . t('BankKonto') . ' bk ON bk.Kontonummer = bp.Kontonummer AND bk.BudgetNr = ?
+        LEFT JOIN ' . t('PosteringDef') . ' pd ON pd.BankPosteringID = bp.ID AND pd.PostDefID > 0
+        LEFT JOIN ' . t('Def') . ' d ON d.ID = pd.PostDefID
+        WHERE bp.ID = ?');
     $up = $pdo->prepare('INSERT INTO ' . t('PosteringDef') . ' (BankPosteringID, PostDefID, Maaned, Aar, Manuel) VALUES (?,?,?,?,1)
         ON DUPLICATE KEY UPDATE PostDefID = VALUES(PostDefID), Maaned = VALUES(Maaned), Aar = VALUES(Aar), Manuel = 1');
     $pdo->beginTransaction();
     try {
         foreach ([[$valgte, $defId], [$fravalgte, 0]] as [$ids, $til]) {
             foreach ($ids as $id) {
-                $hent->execute([(int)$id]);
+                $hent->execute([$nr, (int)$id]);
                 $p = $hent->fetch();
-                if (!$p) continue;
+                if (!$p || ($p['DefBudget'] !== null && (int)$p['DefBudget'] !== $nr)) continue;
                 $k = k_for_date($p['Dato']);
                 $up->execute([$p['ID'], $til, k_month($k), k_year($k)]);
             }
@@ -234,7 +256,8 @@ function match_save(int $defId, array $valgte, array $fravalgte, array $regler, 
         $pdo->prepare('INSERT INTO ' . t('DefIndstilling') . ' (PostDefID, VariabeltBeloeb) VALUES (?,?) ON DUPLICATE KEY UPDATE VariabeltBeloeb = VALUES(VariabeltBeloeb)')
             ->execute([$defId, $variabel ? 1 : 0]);
         // Automatiske koblinger til posten, der ikke længere passer til en regel, fjernes, så reglerne kan køre forfra
-        $pdo->prepare('DELETE FROM ' . t('PosteringDef') . ' WHERE PostDefID = ? AND Manuel = 0')->execute([$defId]);
+        $pdo->prepare('DELETE pd FROM ' . t('PosteringDef') . ' pd JOIN ' . t('Def') . ' d ON d.ID = pd.PostDefID
+                       WHERE pd.PostDefID = ? AND d.BudgetNr = ? AND pd.Manuel = 0')->execute([$defId, $nr]);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
