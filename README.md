@@ -4,7 +4,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 
 ## Opsætning
 - Kræver PHP 8.1+ med `pdo_mysql`.
-- `config.php` (database, mail og tabelnavne) ligger kun på serveren og er ikke i git. Se `config.example.php`.
+- `config.php` (database og tabelnavne) ligger kun på serveren og er ikke i git. Se `config.example.php`.
   Siden leder efter `config.php` i sin egen mappe og op til tre mapper længere oppe.
 - **Adgang** styres af domænets fælles adgangssystem (`public_html/Web/admin/adgang.php`), som kaldes nederst i `lib/app.php`,
   så alle sider og endpoints (`index.php`, `api.php`, `bank.php`) er beskyttet. Brugere tilmelder deres enhed på `/Web/admin/tilmeld.php`.
@@ -12,7 +12,6 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
   **Nummeret er budgetnummeret (`BudgetNr`)**: alle data læses og ændres kun for det valgte nummer. Har en bruger flere numre,
   vises en vælger øverst til højre. En administrator uden valgt nummer ser kun vælgeren.
 - Filerne i `lib/` kan kun includes (direkte kald giver 404).
-- Indtil videre kræves desuden, at IP-adressen står i IP-tabellen (fjernes, når brugerstyringen er taget i brug).
 - Deploy sker automatisk via FTP ved push til `main`.
 
 ## Sådan virker det

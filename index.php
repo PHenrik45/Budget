@@ -10,7 +10,6 @@ require __DIR__ . '/lib/kreditkort.php';
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-require_access();
 start_session();
 
 // Administrator uden valgt budget: vis kun vælgeren – der hentes ingen data uden et nummer
@@ -933,7 +932,6 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<footer class="ipinfo">Din IP-adresse: <?= h(client_ip()) ?></footer>
 <script src="assets/app.js?v=<?= h($v) ?>"></script>
 <?php if ($page === 4): ?><script src="assets/trends.js?v=<?= h($v) ?>"></script><?php endif; ?>
 </body>

@@ -8,7 +8,6 @@ require __DIR__ . '/lib/forbrug.php';
 require __DIR__ . '/lib/kreditkort.php';
 
 header('X-Content-Type-Options: nosniff');
-require_access();
 start_session();
 
 function out(array $data = ['ok' => true]): never
