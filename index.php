@@ -774,7 +774,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <thead><tr><th class="sticky">Butik</th><th>Kategori</th><th class="num">Køb</th><th class="num">Forbrug</th><th class="num">Andel</th><th class="num">Gns. pr. køb</th><?php if ($fbRegelOk): ?><th></th><?php endif; ?></tr></thead>
       <tbody>
       <?php $fbKol = $fbRegelOk ? 6 : 5; foreach ($fb['butikker'] as $i => $b): $andel = $fb['total'] > 0 ? $b['sum'] / $fb['total'] * 100 : 0; ?>
-        <tr class="fb-row" data-sog="<?= h(mb_strtolower($b['navn'] . ' ' . $b['kategori'])) ?>" data-i="<?= $i ?>" title="Tryk for at se købene">
+        <tr class="fb-row" data-sog="<?= h(mb_strtolower($b['navn'] . ' ' . $b['kategori'])) ?>" data-i="<?= $i ?>" data-tekster="<?= h(json_encode(array_slice(array_values(array_unique(array_column($b['poster'], 'tekst'))), 0, 12), JSON_UNESCAPED_UNICODE)) ?>" data-antal="<?= $b['antal'] ?>" title="Tryk for at se købene">
           <td class="sticky"><?= h($b['navn']) ?></td>
           <td class="cell fb-kat<?= $b['kategori'] === FORBRUG_UKATEGORISERET ? ' ukat' : '' ?>"><?= h($b['kategori']) ?></td>
           <td class="cell num"><?= $b['antal'] ?></td>
@@ -816,9 +816,9 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <dialog id="dlgRegel">
         <form method="dialog" class="dlg">
           <h3 data-title>Ny regel</h3>
-          <label>Søgetekst (posteringens tekst skal indeholde)<input name="moenster" maxlength="100" required autocomplete="off" placeholder="fx NETTO"></label>
-          <label>Butik (navnet købene samles under)<input name="butik" maxlength="60" autocomplete="off" placeholder="fx Netto"></label>
-          <label>Kategori<input name="kategori" maxlength="60" list="fbKatListe" autocomplete="off" placeholder="fx Dagligvarer"></label>
+          <label>Søgetekst (posteringens tekst skal indeholde)<span class="combo"><input name="moenster" maxlength="100" required autocomplete="off" placeholder="fx NETTO" role="combobox" aria-autocomplete="list" aria-expanded="false"><button type="button" class="combo-knap" tabindex="-1" aria-label="Vis forslag">▾</button><ul class="combo-liste" role="listbox" hidden></ul></span></label>
+          <label>Butik (navnet købene samles under)<span class="combo"><input name="butik" maxlength="60" autocomplete="off" placeholder="fx Netto" role="combobox" aria-autocomplete="list" aria-expanded="false"><button type="button" class="combo-knap" tabindex="-1" aria-label="Vis forslag">▾</button><ul class="combo-liste" role="listbox" hidden></ul></span></label>
+          <label>Kategori<span class="combo"><input name="kategori" maxlength="60" autocomplete="off" placeholder="fx Dagligvarer" role="combobox" aria-autocomplete="list" aria-expanded="false"><button type="button" class="combo-knap" tabindex="-1" aria-label="Vis forslag">▾</button><ul class="combo-liste" role="listbox" hidden></ul></span></label>
           <p class="hint" data-regel-preview></p>
           <p class="err" hidden></p>
           <div class="actions"><button value="slet" class="btn danger only-edit" formnovalidate>Slet</button><span class="spacer"></span><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
