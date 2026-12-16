@@ -694,37 +694,196 @@
     if (d) { d.hidden = !d.hidden; tr.classList.toggle('aaben', !d.hidden); }
   });
 
+  // ---------------------------------------------------------------- combobox: tekstfelt med liste af forslag
+  // input.comboKilde() giver forslagene som [{v, info}]. Pilen viser alle; når man skriver, filtreres listen.
+  function comboLuk(input) {
+    const ul = input.closest('.combo').querySelector('.combo-liste');
+    ul.hidden = true; ul.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+  }
+  function comboVis(input, alle) {
+    const ul = input.closest('.combo').querySelector('.combo-liste');
+    const q = input.value.trim().toLowerCase();
+    let opts = input.comboKilde ? input.comboKilde() : [];
+    if (!alle && q) opts = opts.filter(o => o.v.toLowerCase().includes(q) && o.v.toLowerCase() !== q);
+    if (!opts.length) return comboLuk(input);
+    const e = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    ul.innerHTML = opts.map(o => `<li role="option" data-v="${e(o.v)}"${o.v === input.value ? ' class="valgt"' : ''}><span>${e(o.v)}</span>${o.info ? `<small>${e(o.info)}</small>` : ''}</li>`).join('');
+    ul.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  function comboVaelg(input, v) {
+    input.value = v;
+    comboLuk(input);
+    input.comboStille = true;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.comboStille = false;
+    input.focus();
+  }
+  document.addEventListener('click', ev => {
+    const knap = ev.target.closest('.combo-knap');
+    if (knap) {
+      const input = knap.closest('.combo').querySelector('input');
+      const ul = knap.closest('.combo').querySelector('.combo-liste');
+      ul.hidden ? comboVis(input, true) : comboLuk(input);
+      input.focus();
+      return;
+    }
+    const li = ev.target.closest('.combo-liste li');
+    if (li) { ev.preventDefault(); return comboVaelg(li.closest('.combo').querySelector('input'), li.dataset.v); }
+    // Klik udenfor lukker åbne lister
+    document.querySelectorAll('.combo-liste:not([hidden])').forEach(ul => { if (!ul.closest('.combo').contains(ev.target)) comboLuk(ul.closest('.combo').querySelector('input')); });
+  });
+  // Klik i listen må ikke flytte fokus væk fra feltet
+  document.addEventListener('mousedown', ev => { if (ev.target.closest('.combo-liste, .combo-knap')) ev.preventDefault(); });
+  document.addEventListener('input', ev => {
+    const input = ev.target.closest('.combo input');
+    if (input && !input.comboStille) comboVis(input, false);
+  });
+  document.addEventListener('focusout', ev => {
+    const input = ev.target.closest('.combo input');
+    if (input) setTimeout(() => { if (document.activeElement !== input) comboLuk(input); }, 150);
+  });
+  document.addEventListener('keydown', ev => {
+    const input = ev.target.closest('.combo input');
+    if (!input) return;
+    const ul = input.closest('.combo').querySelector('.combo-liste');
+    const items = [...ul.querySelectorAll('li')];
+    const akt = ul.querySelector('li.aktiv');
+    const flyt = d => {
+      if (ul.hidden) return comboVis(input, true);
+      const i = items.indexOf(akt);
+      const n = items[(i + d + items.length + (i < 0 && d < 0 ? 1 : 0)) % items.length];
+      if (akt) akt.classList.remove('aktiv');
+      if (n) { n.classList.add('aktiv'); n.scrollIntoView({ block: 'nearest' }); }
+    };
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); flyt(1); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); flyt(-1); }
+    else if (ev.key === 'Enter' && !ul.hidden && akt) { ev.preventDefault(); comboVaelg(input, akt.dataset.v); }
+    else if (ev.key === 'Escape' && !ul.hidden) { ev.preventDefault(); ev.stopPropagation(); comboLuk(input); input.comboEsc = true; setTimeout(() => { input.comboEsc = false; }); }
+  }, true);
+  // Escape i en åben liste lukker kun listen, ikke dialogen
+  document.addEventListener('cancel', ev => {
+    const input = ev.target.querySelector && [...ev.target.querySelectorAll('.combo input')].find(i => i.comboEsc);
+    if (input) ev.preventDefault();
+  }, true);
+
+  // ---------------------------------------------------------------- forslag til regler
+  // Samme rensning som butik_navn() i lib/forbrug.php: kortpræfikser, "DK 12345", datoer, klokkeslæt og numre væk
+  function rensTekst(t) {
+    let s = String(t || '').toUpperCase().trim();
+    const dk = /^DK\s*\d{5}\b\s*/u;
+    s = s.replace(dk, '');
+    s = s.replace(/^(DANKORT-NOTA|DANKORT|VISA\/DANKORT|VISA DANKORT|VISA-KØB|VISA|MASTERCARD|MC\/MAESTRO|MC|MAESTRO|NOTA|KØB|KORTKØB|MOBILEPAY:?|MOBILEPAY)\s+/u, '');
+    s = s.replace(dk, '').replace(/^\d+\s*X\s+/u, '').replace(/[*#]+\s*\d+/gu, ' ');
+    s = s.replace(/(^|[^\w-])\d{1,2}[.\/-]\d{1,2}([.\/-]\d{2,4})?(?![\w-])/gu, '$1 ').replace(/(^|[^\w-])\d{1,2}:\d{2}(?![\w-])/gu, '$1 ');
+    s = s.replace(/\s+/g, ' ').trim();
+    const kendte = ['REMA 1000', 'Q8', '7-ELEVEN', 'BILKA ONE'];
+    kendte.forEach((n, i) => { s = s.split(n).join(`\u0001${i}\u0001`); });
+    s = s.replace(/(\s+\d+)+$/u, '');
+    kendte.forEach((n, i) => { s = s.split(`\u0001${i}\u0001`).join(n); });
+    return s.replace(/[*#]+/g, ' ').replace(/^[\s\-.,/]+|[\s\-.,/]+$/g, '').replace(/\s+/g, ' ');
+  }
+  // "NETTO VIBY J" → "Netto Viby J", "7-ELEVEN" → "7-Eleven"
+  const paentNavn = s => s.toLowerCase().replace(/(^|[\s\-/&.])(\p{L})/gu, (m, f, l) => f + l.toUpperCase());
+  const unikke = arr => { const set = new Set(); return arr.filter(o => { const k = o.v.trim().toLowerCase(); if (!k || set.has(k)) return false; set.add(k); return true; }); };
+
+  // Søgetekster: første ord, to ord, tre ord og hele navnet – fra butiksnavnet og fra posteringernes tekster.
+  // For hver vises, hvor mange af butikkens køb og hvor mange butikslinjer på siden den rammer.
+  function moensterForslag(navn, tekster, antalKoeb) {
+    const kilder = [navn, ...tekster.map(rensTekst)];
+    const kand = [], enkelt = [];
+    kilder.forEach(k => {
+      const ord = String(k || '').toUpperCase().split(' ').filter(Boolean);
+      for (let n = 1; n <= Math.min(3, ord.length); n++) kand.push(ord.slice(0, n).join(' '));
+      kand.push(ord.join(' '));
+      // De andre ord alene til sidst (fx "SPOTIFY" fra "PAYPAL SPOTIFY")
+      ord.slice(1).forEach(o => { if (/\p{L}{4,}/u.test(o)) enkelt.push(o); });
+    });
+    kand.push(...enkelt);
+    const linjer = [...document.querySelectorAll('tr.fb-row td.sticky')].map(td => td.textContent.trim().toUpperCase());
+    return unikke(kand.filter(k => k.replace(/[^\p{L}\d]/gu, '').length >= 3).map(v => {
+      const koeb = tekster.length ? tekster.filter(t => String(t).toUpperCase().includes(v)).length : 0;
+      const rammer = linjer.filter(l => l.includes(v)).length;
+      const dele = [];
+      if (tekster.length) dele.push(koeb === tekster.length ? 'alle tekster' : `${koeb} af ${tekster.length} tekster`);
+      if (rammer) dele.push(`${rammer} ${rammer === 1 ? 'butikslinje' : 'butikslinjer'}`);
+      return { v, info: dele.join(' · '), koeb };
+    })).filter(o => !tekster.length || o.koeb > 0).sort((a, b) => b.koeb - a.koeb).slice(0, 12);   // kun tekster, reglen faktisk rammer
+  }
+
   // Regler for butik og kategori: "+ Regel" (fra en butik eller "Ny regel") og "Ret regel"
-  function openRegel(regel, forslag) {
+  function openRegel(regel, forslag, tr) {
     const dlg = $('#dlgRegel');
     if (!dlg) return;
     const form = dlg.querySelector('form');
     const isNew = !regel;
+    const regler = JSON.parse(($('#fbRegler') || { textContent: '[]' }).textContent);
+    const kategorier = [...document.querySelectorAll('#fbKatListe option')].map(o => o.value);
+    // Butikslinjen reglen kommer fra (eller som den samler i dag) giver posteringernes tekster
+    tr = tr || [...document.querySelectorAll('tr.fb-row')].find(r => regel && r.querySelector('td.sticky').textContent.trim() === regel.butik);
+    let tekster = [];
+    try { tekster = tr ? JSON.parse(tr.dataset.tekster || '[]') : []; } catch (e) { tekster = []; }
+    const navn = (forslag || (regel ? regel.moenster : '') || '').toUpperCase();
+    const mForslag = moensterForslag(navn, tekster);
     dlg.querySelector('[data-title]').textContent = isNew ? 'Ny regel' : 'Ret regel';
     dlg.querySelectorAll('.only-edit').forEach(e => (e.hidden = isNew));
     if (isNew) {
-      // Forslag ud fra butiksnavnet: første ord (fx "NETTO" fra "NETTO VIBY"), så alle filialer samles
-      const ord = (forslag || '').split(' ');
+      // Første ord (fx "NETTO" fra "NETTO VIBY"), så alle filialer samles – andre muligheder ligger i listen
+      const ord = navn.split(' ');
       const m = ord[0] && ord[0].length >= 3 ? ord[0] : ord.slice(0, 2).join(' ');
       form.moenster.value = m;
-      form.butik.value = m ? m.charAt(0) + m.slice(1).toLowerCase() : '';
-      form.kategori.value = '';
+      form.butik.value = m ? paentNavn(m) : '';
+      const eks = regler.find(r => r.butik.toLowerCase() === form.butik.value.toLowerCase() && r.kategori);
+      form.kategori.value = eks ? eks.kategori : '';
     } else {
       form.moenster.value = regel.moenster;
       form.butik.value = regel.butik;
       form.kategori.value = regel.kategori;
     }
+
+    form.moenster.comboKilde = () => mForslag;
+    form.butik.comboKilde = () => {
+      const m = form.moenster.value.trim();
+      const egne = [m, ...mForslag.map(o => o.v), navn].filter(Boolean).map(v => ({ v: paentNavn(v), info: '' }));
+      if (navn) egne.push({ v: navn, info: 'som banken skriver det' });
+      const f = (m.split(' ')[0] || '').toLowerCase();
+      const butikker = [...new Set(regler.map(r => r.butik).filter(Boolean))];
+      const beslaegtede = butikker.filter(b => f && (b.toLowerCase().includes(f) || f.includes(b.toLowerCase().split(' ')[0])));
+      return unikke([
+        ...beslaegtede.map(v => ({ v, info: 'findes allerede' })),
+        ...egne,
+        ...butikker.sort((a, b) => a.localeCompare(b, 'da')).map(v => ({ v, info: 'findes allerede' })),
+      ]).slice(0, 25);
+    };
+    form.kategori.comboKilde = () => {
+      const b = form.butik.value.trim().toLowerCase();
+      const brugt = regler.filter(r => r.butik.toLowerCase() === b && r.kategori).map(r => r.kategori);
+      const antal = k => regler.filter(r => r.kategori === k).length;
+      return unikke([
+        ...brugt.map(v => ({ v, info: `bruges for ${form.butik.value.trim()}` })),
+        ...kategorier.map(v => ({ v, info: `${antal(v)} ${antal(v) === 1 ? 'regel' : 'regler'}` })),
+      ]);
+    };
+
     const preview = dlg.querySelector('[data-regel-preview]');
     const opdater = () => {
       const q = form.moenster.value.trim().toLowerCase();
       if (!q) { preview.textContent = ''; return; }
-      const rows = [...document.querySelectorAll('tr.fb-row')].filter(tr => tr.querySelector('td.sticky').textContent.toLowerCase().includes(q));
+      const rows = [...document.querySelectorAll('tr.fb-row')].filter(r => r.querySelector('td.sticky').textContent.toLowerCase().includes(q));
       preview.textContent = rows.length
         ? `Samler ${rows.length} ${rows.length === 1 ? 'linje' : 'linjer'} på siden: ${rows.slice(0, 6).map(r => r.querySelector('td.sticky').textContent.trim()).join(', ')}${rows.length > 6 ? ' …' : ''}`
         : 'Ingen butikslinjer på siden indeholder teksten (der kan stadig være posteringer i andre perioder).';
     };
-    form.moenster.oninput = opdater;
+    // Vælges en ny søgetekst, følger butiksnavnet med, så længe man ikke selv har rettet det
+    let butikAuto = isNew;
+    form.butik.oninput = () => { if (!form.butik.comboStille) butikAuto = false; };
+    form.moenster.oninput = () => {
+      opdater();
+      if (butikAuto && form.moenster.comboStille) form.butik.value = paentNavn(form.moenster.value.trim());
+    };
     opdater();
+    dlg.querySelectorAll('.combo input').forEach(comboLuk);
     openDialog(dlg, async (f, knap) => {
       if (knap === 'slet') {
         if (!confirm('Slet reglen?')) return false;
@@ -739,7 +898,7 @@
     const ny = ev.target.closest('[data-regel-ny]');
     const ret = ev.target.closest('[data-regel-ret]');
     if (!ny && !ret) return;
-    if (ny) return openRegel(null, ny.dataset.regelNy);
+    if (ny) return openRegel(null, ny.dataset.regelNy, ny.closest('tr.fb-row'));
     const regler = JSON.parse(($('#fbRegler') || { textContent: '[]' }).textContent);
     openRegel(regler.find(r => r.id === +ret.dataset.regelRet));
   });
