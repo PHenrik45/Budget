@@ -14,7 +14,6 @@ require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/match.php';
 
 header('X-Content-Type-Options: nosniff');
-require_access();
 start_session();
 
 function bank_redirect_url(): string

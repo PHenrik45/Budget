@@ -10,16 +10,8 @@ return [
         'charset'  => 'utf8mb4',
     ],
 
-    'mail' => [
-        'aktiv' => true,
-        'til'   => 'info@example.dk',
-        'fra'   => 'budget@example.dk',
-        'emne'  => 'Budget',
-    ],
-
     // Synonym (bruges i koden) => faktisk tabelnavn i databasen
     'tables' => [
-        'IP'          => 'testIP',
         'Def'         => 'testDef',
         'Poster'      => 'testPoster',
         'Saldo'       => 'testSaldo',
@@ -37,7 +29,6 @@ return [
 
     // Valgfrit:
     // Budgettet (BudgetNr) bestemmes af det fælles adgangssystem (admin-siden → projektet → fanen Adgang).
-    // 'ip_kontrol' => false,  // slå IP-kontrollen fra
     // 'minimum_saldo' => 500, // laveste 'Saldo før konti' i de 12 måneder
 
     // Bankdata via Enable Banking (menupunktet Bank). Udelad for at slå det fra.

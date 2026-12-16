@@ -152,41 +152,6 @@ function client_ip(): string
     return (string)($_SERVER['REMOTE_ADDR'] ?? '');
 }
 
-/** Kun IP-adresser i IP-tabellen har adgang. Ukendte adresser afvises, og der sendes (højst én gang i døgnet pr. IP) en mail. */
-function require_access(): void
-{
-    // Budgettet må aldrig gemmes af browseren, så en gemt kopi ikke kan vises uden IP-kontrol
-    header('Cache-Control: no-store, no-cache, must-revalidate, private');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-    if ((config()['ip_kontrol'] ?? true) === false) return;
-    $ip = client_ip();
-    if ($ip !== '') {
-        $st = db()->prepare('SELECT 1 FROM ' . t('IP') . ' WHERE TRIM(IP) = ? LIMIT 1');
-        $st->execute([$ip]);
-        if ($st->fetchColumn()) return;
-    }
-    notify_unknown_ip($ip);
-    fatal('Adgang nægtet. Din IP-adresse (' . $ip . ') er ikke godkendt til budgettet.', 403);
-}
-
-function notify_unknown_ip(string $ip): void
-{
-    $m = config()['mail'] ?? [];
-    if (empty($m['aktiv']) || empty($m['til'])) return;
-    $flag = sys_get_temp_dir() . '/budget_ip_' . md5($ip . date('Y-m-d') . __DIR__);
-    if (file_exists($flag)) return;
-    @touch($flag);
-    $subject = ($m['emne'] ?? 'Budget') . ' – ukendt IP-adresse';
-    $body = "Der er forsøgt adgang til budgettet fra en IP-adresse, der ikke er godkendt.\n\n"
-        . "IP: $ip\nTidspunkt: " . date('Y-m-d H:i:s') . "\nSide: " . ($_SERVER['REQUEST_URI'] ?? '') . "\n"
-        . 'Browser: ' . substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200) . "\n\n"
-        . "Tilføj adressen til IP-tabellen, hvis det er dig selv.\n";
-    $headers = 'Content-Type: text/plain; charset=utf-8';
-    if (!empty($m['fra'])) $headers .= "\r\nFrom: " . $m['fra'];
-    @mail($m['til'], '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers);
-}
-
 function start_session(): void
 {
     // Adgangssystemet bruger selv sessionen. Startes den ikke af det, startes den her – aldrig to gange.
@@ -227,3 +192,5 @@ function with_lock(callable $fn)
 require dirname(__DIR__, 3) . '/Web/admin/adgang.php';
 $GLOBALS['BUDGET_BRUGER'] = adgang_kraev();
 header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+header('Expires: 0');
