@@ -358,8 +358,9 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .forside-kol { display: flex; flex-direction: column; gap: .8rem; max-width: 100%; }
 
 /* Det fælles adgangssystems vælger af budget (nummer) i sidehovedet */
-.topbar .adgang { font-size: .9rem; }
-.topbar .adgang:empty { display: none; }
+.topbar .adgang { font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.topbar .adgang-navn { color: var(--navy-muted); font-size: .8rem; }
+.topbar .adgang-navn strong { color: #fff; font-weight: 600; }
 .topbar .adgang select { font: inherit; padding: .1rem .3rem; }
 
 /* Combobox: tekstfelt med en liste af forslag */
