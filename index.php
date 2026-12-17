@@ -654,7 +654,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
             ?>
             <thead><tr><th class="sticky">Dato</th><th>Tekst</th><th>Modpart</th><?php if ($harType): ?><th>Type</th><?php endif; ?><th class="num">Beløb</th><th class="num">Saldo</th></tr></thead>
             <tbody>
-            <?php foreach ($k['poster'] as $t):
+            <?php foreach (eb_sorter_poster($k['poster']) as $t):
                 $raaJson = isset($t['raa']) ? json_encode($t['raa'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
             ?>
               <tr class="bank-row<?= $t['status'] === 'PDNG' ? ' reserveret' : '' ?>" data-dato="<?= h($t['dato']) ?>" data-beloeb="<?= h((string)$t['beloeb']) ?>"
