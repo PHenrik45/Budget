@@ -375,7 +375,7 @@ function eb_overview(bool $force = false): array
         foreach ($trappe as $dage) {
             try {
                 $poster = eb_fetch_transactions($k['uid'], $dage);
-                usort($poster, fn($a, $b) => strcmp($b['dato'], $a['dato']));
+                $poster = eb_sorter_poster($poster);
                 $k['dage_hentet'] = $dage;
                 $sidsteFejl = null;
                 $friskeData = true;
@@ -527,6 +527,58 @@ function eb_budget_saldo(): ?array
         return ['saldo' => (int)round($b['beloeb']), 'navn' => $b['navn'], 'hentet' => $ov['hentet'] ?? null];
     }
     return null;
+}
+
+/**
+ * Nyeste først. Inden for samme dato lægges posteringerne i den rækkefølge, saldoen efter hver postering
+ * viser: saldoen før en postering (saldo minus beløb) er saldoen efter den, der kom lige før. Banken sender
+ * ikke altid posteringer fra samme dag i den rækkefølge, de er bogført. Posteringer uden saldo (fx
+ * reserverede) står øverst på deres dato. Kan rækkefølgen ikke udledes, bevares bankens rækkefølge.
+ */
+function eb_sorter_poster(array $poster): array
+{
+    $poster = array_values($poster);
+    $idx = array_keys($poster);
+    usort($idx, fn($a, $b) => strcmp((string)$poster[$b]['dato'], (string)$poster[$a]['dato']) ?: $a <=> $b);
+    $grupper = [];
+    foreach ($idx as $i) $grupper[(string)$poster[$i]['dato']][] = $i;
+    $ud = [];
+    foreach ($grupper as $g) {
+        $uden = $med = [];
+        foreach ($g as $i) {
+            if (isset($poster[$i]['saldo']) && $poster[$i]['saldo'] !== null) $med[] = $i; else $uden[] = $i;
+        }
+        foreach ($uden as $i) $ud[] = $poster[$i];
+        if (count($med) < 2) { foreach ($med as $i) $ud[] = $poster[$i]; continue; }
+        $efter = $foer = [];
+        foreach ($med as $i) {
+            $efter[$i] = (int)round((float)$poster[$i]['saldo'] * 100);
+            $foer[$i] = $efter[$i] - (int)round((float)$poster[$i]['beloeb'] * 100);
+        }
+        $rest = $med;
+        // Den nyeste: dens saldo efter er ikke nogen anden postings saldo før
+        $nyeste = function () use (&$rest, $efter, $foer) {
+            foreach ($rest as $i) {
+                $fundet = false;
+                foreach ($rest as $j) if ($j !== $i && $foer[$j] === $efter[$i]) { $fundet = true; break; }
+                if (!$fundet) return $i;
+            }
+            return $rest[0];
+        };
+        $kaede = [];
+        $cur = null;
+        while ($rest) {
+            $naeste = null;
+            if ($cur !== null) {
+                foreach ($rest as $j) if ($efter[$j] === $foer[$cur]) { $naeste = $j; break; }
+            }
+            $cur = $naeste ?? $nyeste();
+            $kaede[] = $cur;
+            $rest = array_values(array_filter($rest, fn($j) => $j !== $cur));
+        }
+        foreach ($kaede as $i) $ud[] = $poster[$i];
+    }
+    return $ud;
 }
 
 function eb_transaction(array $t): array
