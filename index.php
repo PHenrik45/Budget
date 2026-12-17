@@ -24,7 +24,7 @@ if (!har_budget()): ?>
 <link rel="stylesheet" href="assets/style.css?v=<?= h((string)@filemtime(__DIR__ . '/assets/style.css')) ?>">
 </head>
 <body>
-<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><?= adgang_vaelger() ?></div></header>
+<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div></header>
 <main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i vælgeren øverst.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
 </body>
 </html>
@@ -140,7 +140,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <?php endforeach; ?>
   </nav>
   <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
-  <div class="adgang" title="<?= h(bruger()['navn']) ?>"><?= adgang_vaelger() ?></div>
+  <div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div>
 </header>
 
 <main id="main" data-csrf="<?= h($_SESSION['csrf']) ?>">
