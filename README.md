@@ -12,7 +12,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 - **Projektmenu:** Øverst på alle sider står en stribe med links til de projekter, brugeren har adgang til (`adgang_menu()` fra adgangssystemet, stylet som `.projektmenu` i `assets/style.css`).
   **Nummeret er budgetnummeret (`BudgetNr`)**: alle data læses og ændres kun for det valgte nummer. Har en bruger flere numre,
   vises en vælger øverst til højre. En administrator uden valgt nummer ser kun vælgeren.
-- **Projektmenu:** Øverst på alle sider står en stribe med links til de projekter, brugeren har adgang til (`adgang_menu()` fra adgangssystemet, stylet som `.projektmenu` i `assets/style.css`).
+- **Projektmenu:** Menuikonet (☰) yderst til højre i sidehovedet åbner en liste over de projekter, brugeren har adgang til (`adgang_menu()` fra adgangssystemet, via `projektmenu()` i `lib/app.php`).
 - Filerne i `lib/` kan kun includes (direkte kald giver 404).
 - Deploy sker automatisk via FTP ved push til `main`.
 

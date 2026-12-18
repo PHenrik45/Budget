@@ -594,6 +594,14 @@
     }
   } catch (e) { /* ældre browser: behold måneden */ }
 
+  // Projektmenuen (☰) lukkes ved klik udenfor og med Esc
+  document.addEventListener('click', ev => {
+    document.querySelectorAll('details.projektmenu[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') document.querySelectorAll('details.projektmenu[open]').forEach(d => { d.open = false; d.querySelector('summary').focus(); });
+  });
+
   // Luk dialog ved klik udenfor
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
