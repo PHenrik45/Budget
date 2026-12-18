@@ -9,6 +9,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 - **Adgang** styres af domænets fælles adgangssystem (`public_html/Web/admin/adgang.php`), som kaldes nederst i `lib/app.php`,
   så alle sider og endpoints (`index.php`, `api.php`, `bank.php`) er beskyttet. Brugere tilmelder deres enhed på `/Web/admin/tilmeld.php`.
   Administratoren giver adgang i admin-siden → projektet Budget → fanen **Adgang** → bruger og nummer.
+- **Projektmenu:** Øverst på alle sider står en stribe med links til de projekter, brugeren har adgang til (`adgang_menu()` fra adgangssystemet, stylet som `.projektmenu` i `assets/style.css`).
   **Nummeret er budgetnummeret (`BudgetNr`)**: alle data læses og ændres kun for det valgte nummer. Har en bruger flere numre,
   vises en vælger øverst til højre. En administrator uden valgt nummer ser kun vælgeren.
 - **Projektmenu:** Menuikonet (☰) yderst til højre i sidehovedet åbner en liste over de projekter, brugeren har adgang til (`adgang_menu()` fra adgangssystemet, via `projektmenu()` i `lib/app.php`).
