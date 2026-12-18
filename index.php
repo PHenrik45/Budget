@@ -145,8 +145,9 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <?php endforeach; ?>
   </nav>
   <?php
-    // Periode for en budgetmåned: fra sidste torsdag i måneden før til dagen før sidste torsdag i måneden
-    $kStart = fn(int $k) => last_thursday(k_year($k - 1), k_month($k - 1));
+    // Periode for en budgetmåned: fra startdagen i måneden før til dagen før startdagen i måneden (se maaned_start)
+    $kStart = fn(int $k) => maaned_start(k_year($k - 1), k_month($k - 1));
+    $ugedag = fn(DateTimeImmutable $d) => ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][(int)$d->format('N') - 1];
     $kDato = fn(DateTimeImmutable $d) => $d->format('j') . '. ' . ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'][(int)$d->format('n') - 1];
     $mdUrl = fn(int $m) => '?' . http_build_query(array_filter(['P' => $page, 'md' => $m ?: null] + array_intersect_key($_GET, array_flip(['h', 'inaktive'])), fn($v) => $v !== null && $v !== ''));
     $naesteStart = $kStart($kNu + 1);
@@ -159,10 +160,10 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <a class="md-pil" href="<?= h($mdUrl($md + 1)) ?>" aria-label="Næste måned"<?= $md >= 11 ? ' hidden' : '' ?>>▶</a>
         <?php if ($md): ?><a class="md-nu" href="<?= h($mdUrl(0)) ?>">Til <?= h(k_label($kNu)) ?></a><?php endif; ?>
       </span>
-      <span class="md-info"><?= h($kDato($kStart($k0))) ?>–<?= h($kDato($kStart($k0 + 1)->modify('-1 day'))) ?> · Næste periode (<?= h(k_label($kNu + 1)) ?>) starter torsdag <?= h($kDato($naesteStart)) ?></span>
+      <span class="md-info"><?= h($kDato($kStart($k0))) ?>–<?= h($kDato($kStart($k0 + 1)->modify('-1 day'))) ?> · Næste periode (<?= h(k_label($kNu + 1)) ?>) starter <?= h($ugedag($naesteStart)) ?> <?= h($kDato($naesteStart)) ?></span>
     <?php else: ?>
       Budgetmåned: <strong><?= h(k_label($kNu)) ?></strong>
-      <span class="md-info">Næste periode (<?= h(k_label($kNu + 1)) ?>) starter torsdag <?= h($kDato($naesteStart)) ?></span>
+      <span class="md-info">Næste periode (<?= h(k_label($kNu + 1)) ?>) starter <?= h($ugedag($naesteStart)) ?> <?= h($kDato($naesteStart)) ?></span>
     <?php endif; ?>
   </div>
   <div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div>

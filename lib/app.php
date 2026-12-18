@@ -135,14 +135,24 @@ function last_thursday(int $year, int $month): DateTimeImmutable
     return $d;
 }
 
-/** Den aktuelle budgetmåned. En ny måned starter den sidste torsdag i den foregående kalendermåned. */
+/**
+ * Dagen hvor næste budgetmåned starter i en kalendermåned: den sidste torsdag, medmindre torsdagen er
+ * månedens sidste dag – så starter den dagen før (onsdag).
+ */
+function maaned_start(int $year, int $month): DateTimeImmutable
+{
+    $d = last_thursday($year, $month);
+    return $d->format('j') === $d->format('t') ? $d->modify('-1 day') : $d;
+}
+
+/** Den aktuelle budgetmåned. En ny måned starter på maaned_start() i den foregående kalendermåned. */
 function current_k(?DateTimeImmutable $now = null): int
 {
     $now ??= new DateTimeImmutable('now', new DateTimeZone('Europe/Copenhagen'));
     $y = (int)$now->format('Y');
     $m = (int)$now->format('n');
     $k = mk($y, $m);
-    return $now->format('Y-m-d') >= last_thursday($y, $m)->format('Y-m-d') ? $k + 1 : $k;
+    return $now->format('Y-m-d') >= maaned_start($y, $m)->format('Y-m-d') ? $k + 1 : $k;
 }
 
 // ---------------------------------------------------------------- adgang

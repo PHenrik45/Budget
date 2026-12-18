@@ -24,7 +24,7 @@ function bank_tables_ok(): bool
     return true;
 }
 
-/** Budgetmåneden for en dato (samme regel som resten af siden: ny måned fra den sidste torsdag). */
+/** Budgetmåneden for en dato (samme regel som resten af siden: ny måned fra den sidste torsdag, eller onsdagen før, hvis torsdagen er månedens sidste dag). */
 function k_for_date(string $date): int
 {
     return current_k(new DateTimeImmutable($date, new DateTimeZone('Europe/Copenhagen')));
