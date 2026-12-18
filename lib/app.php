@@ -162,14 +162,18 @@ function client_ip(): string
     return (string)($_SERVER['REMOTE_ADDR'] ?? '');
 }
 
-/** Menuikon (☰) med en dropdown over de projekter, brugeren har adgang til (fra det fælles adgangssystem). */
+/** Menuikon (☰) med en dropdown: hvem der er logget ind, og de projekter, brugeren har adgang til (fra det fælles adgangssystem). */
 function projektmenu(): string
 {
     $menu = adgang_menu(null, 'projektmenu-liste');
-    if ($menu === '') return '';
-    return '<details class="projektmenu"><summary aria-label="Projekter" title="Projekter">'
+    $b = bruger();
+    return '<details class="projektmenu"><summary aria-label="Menu" title="Menu">'
         . '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>'
-        . '</summary><div class="projektmenu-panel"><div class="projektmenu-titel">Projekter</div>' . $menu . '</div></details>';
+        . '</summary><div class="projektmenu-panel">'
+        . '<div class="projektmenu-bruger">Logget ind som<strong>' . h((string)$b['navn']) . '</strong>'
+        . ((string)$b['email'] !== '' ? '<span>' . h((string)$b['email']) . '</span>' : '') . '</div>'
+        . ($menu !== '' ? '<div class="projektmenu-titel">Projekter</div>' . $menu : '')
+        . '</div></details>';
 }
 
 function start_session(): void
