@@ -140,7 +140,8 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 
 @media (max-width: 600px) {
   .menu a { padding: .55rem .55rem; }
-  .month-now { width: 100%; margin: 0 0 .4rem; align-items: flex-start; }
+  .month-now { order: 1; width: calc(100% - 3.6rem); margin: 0 0 .4rem; align-items: flex-start; }
+  .topbar .adgang { order: 3; }
   .grid .sticky { min-width: 9.5rem; }
   .forside .list { min-width: 0; width: 100%; }
   .forside .card, .forside-kol { width: 100%; }
@@ -365,12 +366,26 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .kk-forside .kk-st { padding: 0 .5rem; opacity: .8; }
 .forside-kol { display: flex; flex-direction: column; gap: .8rem; max-width: 100%; }
 
-/* Det fælles adgangssystems projektmenu: en smal stribe øverst med de projekter, brugeren har adgang til */
-.projektmenu { background: #050c4a; font-size: .85rem; overflow-x: auto; scrollbar-width: none; }
-.projektmenu ul { display: flex; gap: .2rem; list-style: none; margin: 0; padding: 0 8px; white-space: nowrap; }
-.projektmenu a { display: block; padding: .3rem .6rem; color: var(--navy-muted); text-decoration: none; border-bottom: 2px solid transparent; }
-.projektmenu a:hover { color: #fff; }
-.projektmenu li.aktiv a { color: #fff; font-weight: 600; border-bottom-color: #f0c040; }
+/* Projektmenu: menuikon yderst til højre i sidehovedet med en dropdown over brugerens projekter */
+/* På computer ligger ikonet altid yderst til højre på første linje, også når resten af sidehovedet bryder om */
+.topbar { padding-right: 3.6rem; }
+.topbar .projektmenu { position: absolute; right: 8px; top: .15rem; }
+.projektmenu > summary { list-style: none; cursor: pointer; color: #fff; display: flex; align-items: center; justify-content: center;
+  width: 2.6rem; height: 2.6rem; border-radius: 6px; }
+.projektmenu > summary::-webkit-details-marker { display: none; }
+.projektmenu > summary:hover, .projektmenu[open] > summary { background: rgba(255,255,255,.14); }
+.projektmenu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 50; min-width: 13rem; max-width: calc(100vw - 24px);
+  background: #fff; color: #111; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: .3rem 0; }
+.projektmenu-titel { font-size: .75rem; color: #6b7280; padding: .3rem .9rem .2rem; text-transform: uppercase; letter-spacing: .04em; }
+.projektmenu-liste ul { list-style: none; margin: 0; padding: 0; }
+.projektmenu-liste a { display: block; padding: .55rem .9rem; color: #111; text-decoration: none; font-size: 1.05rem; border-left: 3px solid transparent; }
+.projektmenu-liste a:hover { background: #eef2fb; }
+.projektmenu-liste li.aktiv a { font-weight: 600; border-left-color: var(--navy); background: #f3f5fb; }
+@media (max-width: 600px) {
+  /* På telefon fylder sidemenuen hele første linje; ikonet står i stedet til højre ud for budgetmåneden */
+  .topbar { padding-right: 12px; }
+  .topbar .projektmenu { position: relative; right: auto; top: auto; order: 2; margin-left: auto; }
+}
 
 /* Det fælles adgangssystems vælger af budget (nummer) i sidehovedet */
 .topbar .adgang { font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }

@@ -24,9 +24,7 @@ if (!har_budget()): ?>
 <link rel="stylesheet" href="assets/style.css?v=<?= h((string)@filemtime(__DIR__ . '/assets/style.css')) ?>">
 </head>
 <body>
-<?php /* Links til de projekter, brugeren har adgang til (fra det fælles adgangssystem) */ ?>
-<?= adgang_menu(null, 'projektmenu') ?>
-<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div></header>
+<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div><?= projektmenu() ?></header>
 <main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i vælgeren øverst.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
 </body>
 </html>
@@ -124,8 +122,6 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <link rel="stylesheet" href="assets/style.css?v=<?= h($v) ?>">
 </head>
 <body>
-<?php /* Links til de projekter, brugeren har adgang til (fra det fælles adgangssystem) */ ?>
-<?= adgang_menu(null, 'projektmenu') ?>
 <header class="topbar">
   <nav class="menu">
     <?php
@@ -171,6 +167,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <?php endif; ?>
   </div>
   <div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div>
+  <?= projektmenu() ?>
 </header>
 
 <main id="main" data-csrf="<?= h($_SESSION['csrf']) ?>">
