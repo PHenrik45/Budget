@@ -15,7 +15,7 @@ Budgetside i PHP + MySQL med menupunkterne **Forside**, **Budget**, **Konti**, *
 - Deploy sker automatisk via FTP ved push til `main`.
 
 ## Sådan virker det
-- **Budgetmåned:** En ny måned starter den sidste torsdag i den foregående kalendermåned.
+- **Budgetmåned:** En ny måned starter den sidste torsdag i den foregående kalendermåned. Er den torsdag månedens sidste dag, starter den dagen før (onsdag).
   Budget og Konti viser altid den aktuelle måned og de 11 næste.
 - **Nye måneder:** Siden opretter selv manglende `Poster` ud fra `Def` og manglende `KontoPoster` ud fra `KontoDef`
   (opsparing = `MdIndbetaling`, saldoen kædes videre fra forrige måned).
