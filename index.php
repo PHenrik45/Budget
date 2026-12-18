@@ -24,7 +24,7 @@ if (!har_budget()): ?>
 <link rel="stylesheet" href="assets/style.css?v=<?= h((string)@filemtime(__DIR__ . '/assets/style.css')) ?>">
 </head>
 <body>
-<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div><?= projektmenu() ?></header>
+<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><?= adgang_vaelger() ?></div><?= projektmenu() ?></header>
 <main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i vælgeren øverst.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
 </body>
 </html>
@@ -162,11 +162,11 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       </span>
       <span class="md-info"><?= h($kDato($kStart($k0))) ?>–<?= h($kDato($kStart($k0 + 1)->modify('-1 day'))) ?> · Næste periode (<?= h(k_label($kNu + 1)) ?>) starter <?= h($ugedag($naesteStart)) ?> <?= h($kDato($naesteStart)) ?></span>
     <?php else: ?>
-      Budgetmåned: <strong><?= h(k_label($kNu)) ?></strong>
+      <span>Budgetmåned: <strong><?= h(k_label($kNu)) ?></strong></span>
       <span class="md-info">Næste periode (<?= h(k_label($kNu + 1)) ?>) starter <?= h($ugedag($naesteStart)) ?> <?= h($kDato($naesteStart)) ?></span>
     <?php endif; ?>
   </div>
-  <div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div>
+  <div class="adgang"><?= adgang_vaelger() ?></div>
   <?= projektmenu() ?>
 </header>
 
@@ -722,7 +722,11 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     $fbKonti = bank_tables_ok() ? bankkonti_meta() : [];
     uasort($fbKonti, fn($a, $b) => (int)$a['Orden'] <=> (int)$b['Orden']);
     $fbKonto = (string)($_GET['konto'] ?? '');
-    if (!isset($fbKonti[$fbKonto])) $fbKonto = budgetkonto_nr() ?? (string)(array_key_first($fbKonti) ?? '');
+    // Standard: den første konto i rækkefølgen, som ikke er budgetkontoen (budgetkontoen kan stadig vælges)
+    if (!isset($fbKonti[$fbKonto])) {
+        $bk = budgetkonto_nr();
+        $fbKonto = (string)(array_key_first(array_filter($fbKonti, fn($nr) => (string)$nr !== $bk, ARRAY_FILTER_USE_KEY)) ?? array_key_first($fbKonti) ?? '');
+    }
     $fbDage = (int)($_GET['per'] ?? 30);
     if (!isset(FORBRUG_PERIODER[$fbDage])) $fbDage = 30;
     $fbKr = fn(float $v) => number_format($v, 0, ',', '.');
