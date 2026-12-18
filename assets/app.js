@@ -584,6 +584,16 @@
     sel.form.querySelectorAll('input[name=adgang_nummer]').forEach(i => { if (i.value === '') i.disabled = true; });
   }, true);
 
+  // Valgt budgetmåned (?md=) gælder kun, til siden hentes igen: ved genindlæsning vises den aktuelle måned
+  try {
+    const nav = performance.getEntriesByType('navigation')[0];
+    const url = new URL(location.href);
+    if (nav && nav.type === 'reload' && url.searchParams.has('md')) {
+      url.searchParams.delete('md');
+      location.replace(url.toString());
+    }
+  } catch (e) { /* ældre browser: behold måneden */ }
+
   // Luk dialog ved klik udenfor
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 

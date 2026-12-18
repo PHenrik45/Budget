@@ -38,8 +38,13 @@ $hist = (int)($_GET['h'] ?? 0);
 if (!in_array($hist, [0, 4, 8, 12], true)) $hist = 0;
 $visInaktive = !empty($_GET['inaktive']);
 
-$k0 = current_k();
-ensure_rows($k0);
+$kNu = current_k();
+ensure_rows($kNu);
+// Valgt måned (Forside, Budget, Konti): ?md= er antal måneder fra den aktuelle. Uden parameteren vises den aktuelle måned,
+// og app.js fjerner den igen, når siden genindlæses, så man altid starter i den aktuelle måned.
+$mdMulig = in_array($page, [1, 2, 3], true);
+$md = $mdMulig ? max(-24, min(11, (int)($_GET['md'] ?? 0))) : 0;
+$k0 = $kNu + $md;
 $kFrom = match ($page) { 1 => $k0, 4 => $k0 - $tilbage, default => $k0 - $hist };
 $kTo = $k0 + 11;
 $D = load_data($kFrom, $kTo, $k0, $visInaktive);
@@ -71,7 +76,7 @@ function post_cell(?array $p, int $k, int $k0, int $defId = 0): string
     global $MS, $MV;
     $flag = $defId ? match_flag($MS[$defId][$k] ?? null, $p['b'] ?? 0, isset($MV[$defId])) : '';
     if (!$p) return '<td class="num cell' . ($k === $k0 ? ' cur' : '') . '">' . $flag . '</td>';
-    $c = 'num cell amt' . ($p['a'] ? ' afstemt' : '') . ($k < $k0 ? ' past' : '') . ($k === $k0 ? ' cur' : '') . cls_neg($p['b']);
+    $c = 'num cell amt' . ($p['a'] ? ' afstemt' : '') . ($k < $GLOBALS['kNu'] ? ' past' : '') . ($k === $k0 ? ' cur' : '') . cls_neg($p['b']);
     $title = $p['a'] ? 'Afstemt – tryk for at fjerne afstemning' : 'Tryk for at afstemme';
     return '<td class="' . $c . '" data-post="' . $p['id'] . '" title="' . $title . '">' . $flag . money($p['b'], !$p['a']) . '</td>';
 }
@@ -83,7 +88,7 @@ function edit_cell(string $attrs, ?int $v, string $extra = '', string $tag = 'td
 }
 
 $monthsJs = [];
-for ($k = $k0; $k <= $k0 + 11; $k++) $monthsJs[] = ['k' => $k, 'label' => k_label($k), 'col' => k_col($k)];
+for ($k = $kNu; $k <= $kNu + 11; $k++) $monthsJs[] = ['k' => $k, 'label' => k_label($k), 'col' => k_col($k)];
 
 // Data til redigeringsvinduerne
 $defsJs = [];
@@ -139,7 +144,27 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <a href="?P=<?= $p ?>" class="<?= $p === $page ? 'active' : '' ?>"<?= $titel !== '' ? ' title="' . h($titel) . '"' : '' ?>><?= h($t) ?><?php if ($p === 5 && $prepAntal): ?> <span class="menu-badge<?= $prepAntal1 ? ' roed' : '' ?>"><?= $prepAntal ?></span><?php endif; ?><?php if ($p === 6 && $bankPrik): ?> <span class="menu-prik <?= h($bankStatus['niveau']) ?>"></span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
-  <div class="month-now">Budgetmåned: <strong><?= h(k_label($k0)) ?></strong></div>
+  <?php
+    // Periode for en budgetmåned: fra sidste torsdag i måneden før til dagen før sidste torsdag i måneden
+    $kStart = fn(int $k) => last_thursday(k_year($k - 1), k_month($k - 1));
+    $kDato = fn(DateTimeImmutable $d) => $d->format('j') . '. ' . ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'][(int)$d->format('n') - 1];
+    $mdUrl = fn(int $m) => '?' . http_build_query(array_filter(['P' => $page, 'md' => $m ?: null] + array_intersect_key($_GET, array_flip(['h', 'inaktive'])), fn($v) => $v !== null && $v !== ''));
+    $naesteStart = $kStart($kNu + 1);
+  ?>
+  <div class="month-now">
+    <?php if ($mdMulig): ?>
+      <span class="md-vaelger">Budgetmåned:
+        <a class="md-pil" href="<?= h($mdUrl($md - 1)) ?>" aria-label="Forrige måned"<?= $md <= -24 ? ' hidden' : '' ?>>◀</a>
+        <strong<?= $md ? ' class="md-anden"' : '' ?>><?= h(k_label($k0)) ?></strong>
+        <a class="md-pil" href="<?= h($mdUrl($md + 1)) ?>" aria-label="Næste måned"<?= $md >= 11 ? ' hidden' : '' ?>>▶</a>
+        <?php if ($md): ?><a class="md-nu" href="<?= h($mdUrl(0)) ?>">Til <?= h(k_label($kNu)) ?></a><?php endif; ?>
+      </span>
+      <span class="md-info"><?= h($kDato($kStart($k0))) ?>–<?= h($kDato($kStart($k0 + 1)->modify('-1 day'))) ?> · Næste periode (<?= h(k_label($kNu + 1)) ?>) starter torsdag <?= h($kDato($naesteStart)) ?></span>
+    <?php else: ?>
+      Budgetmåned: <strong><?= h(k_label($kNu)) ?></strong>
+      <span class="md-info">Næste periode (<?= h(k_label($kNu + 1)) ?>) starter torsdag <?= h($kDato($naesteStart)) ?></span>
+    <?php endif; ?>
+  </div>
   <div class="adgang"><span class="adgang-navn">Logget ind som <strong><?= h(bruger()['navn']) ?></strong></span><?= adgang_vaelger() ?></div>
 </header>
 
@@ -266,7 +291,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
   <table class="grid">
     <thead>
       <tr><th class="sticky">Beskrivelse</th><th class="num prmd">pr. md.</th>
-        <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $k0 ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
+        <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $kNu ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
         <th class="num total">Total</th></tr>
     </thead>
     <tbody>
@@ -328,7 +353,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <table class="grid fast" style="width: calc(var(--col-navn) + <?= count($months) + 1 ?> * var(--col))">
         <thead><tr>
           <th class="sticky desc konto-navn" data-konto="<?= $id ?>"><?= h($kd['Beskrivelse']) ?></th><th class="num"></th>
-          <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $k0 ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
+          <?php foreach ($months as $k): ?><th class="num<?= $k === $k0 ? ' cur' : ($k < $kNu ? ' past' : '') ?>"><?= h(k_label($k)) ?></th><?php endforeach; ?>
         </tr></thead>
         <tbody>
           <?php foreach ([['Opsparing', 'FastIndsat'], ['Indsat', 'Indsat'], ['Forbrug', 'Forbrug']] as [$label, $felt]): ?>
@@ -336,8 +361,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
               <?php if ($felt === 'FastIndsat'): ?><td class="num edit-def desc" data-konto="<?= $id ?>"><?= kr((int)$kd['MdIndbetaling']) ?></td><?php else: ?><td></td><?php endif; ?>
               <?php foreach ($months as $k): $r = $D['kp'][$id][$k] ?? null; ?>
                 <?php if (!$r): ?><td></td>
-                <?php elseif ($felt === 'FastIndsat'): /* opsparingen styres af den månedlige indbetaling og kan ikke rettes her */ ?><td class="num<?= $k < $k0 ? ' past' : '' ?>"><?= kr((int)$r[$felt]) ?></td>
-                <?php else: ?><?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="' . $felt . '" data-label="' . h($kd['Beskrivelse']) . ': ' . strtolower($label) . ' ' . h(k_label($k)) . '"', (int)$r[$felt], $k < $k0 ? ' past' : '') ?>
+                <?php elseif ($felt === 'FastIndsat'): /* opsparingen styres af den månedlige indbetaling og kan ikke rettes her */ ?><td class="num<?= $k < $kNu ? ' past' : '' ?>"><?= kr((int)$r[$felt]) ?></td>
+                <?php else: ?><?= edit_cell('data-kp="' . (int)$r['ID'] . '" data-felt="' . $felt . '" data-label="' . h($kd['Beskrivelse']) . ': ' . strtolower($label) . ' ' . h(k_label($k)) . '"', (int)$r[$felt], $k < $kNu ? ' past' : '') ?>
                 <?php endif; ?>
               <?php endforeach; ?>
             </tr>
@@ -876,7 +901,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
         <label class="only-frek">Beløb (kr.)<input name="frekbeloeb" inputmode="decimal" autocomplete="off"></label>
       </div>
       <div class="months" data-def></div>
-      <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($k0)) ?>–<?= h(k_label($k0 + 11)) ?>). Afstemte poster beholder deres afstemning.</p>
+      <p class="hint">Beløbene gælder både standardbudgettet og de næste 12 måneder (<?= h(k_label($kNu)) ?>–<?= h(k_label($kNu + 11)) ?>). Afstemte poster beholder deres afstemning.</p>
       <?php /* Bankposteringer: udfyldes af app.js via api.php?action=match_data */ ?>
       <div class="match" data-match hidden>
         <h4>Bankposteringer på budgetkontoen</h4>
@@ -923,8 +948,8 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
     <h3 data-title>Ret konto</h3>
     <label>Navn<input name="beskrivelse" maxlength="50" required></label>
     <label>Månedlig indbetaling (kr.)<input name="md" inputmode="decimal" autocomplete="off"></label>
-    <label class="check only-edit"><input type="checkbox" name="opdater_fremtid" checked> Ret også opsparingen i <?= h(k_label($k0)) ?> og frem</label>
-    <label>Saldo før <?= h(k_label($k0)) ?> (kr.)<input name="startsaldo" inputmode="decimal" autocomplete="off"></label>
+    <label class="check only-edit"><input type="checkbox" name="opdater_fremtid" checked> Ret også opsparingen i <?= h(k_label($kNu)) ?> og frem</label>
+    <label>Saldo før <?= h(k_label($kNu)) ?> (kr.)<input name="startsaldo" inputmode="decimal" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="aktiv"> Aktiv</label>
     <p class="err" hidden></p>
     <div class="actions"><button value="cancel" class="btn" formnovalidate>Annullér</button><button value="ok" class="btn primary">Gem</button></div>
