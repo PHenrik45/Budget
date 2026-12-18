@@ -365,6 +365,13 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
 .kk-forside .kk-st { padding: 0 .5rem; opacity: .8; }
 .forside-kol { display: flex; flex-direction: column; gap: .8rem; max-width: 100%; }
 
+/* Det fælles adgangssystems projektmenu: en smal stribe øverst med de projekter, brugeren har adgang til */
+.projektmenu { background: #050c4a; font-size: .85rem; overflow-x: auto; scrollbar-width: none; }
+.projektmenu ul { display: flex; gap: .2rem; list-style: none; margin: 0; padding: 0 8px; white-space: nowrap; }
+.projektmenu a { display: block; padding: .3rem .6rem; color: var(--navy-muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.projektmenu a:hover { color: #fff; }
+.projektmenu li.aktiv a { color: #fff; font-weight: 600; border-bottom-color: #f0c040; }
+
 /* Det fælles adgangssystems vælger af budget (nummer) i sidehovedet */
 .topbar .adgang { font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
 .topbar .adgang-navn { color: var(--navy-muted); font-size: .8rem; }
