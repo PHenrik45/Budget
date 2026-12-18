@@ -122,8 +122,6 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
 <link rel="stylesheet" href="assets/style.css?v=<?= h($v) ?>">
 </head>
 <body>
-<?php /* Links til de projekter, brugeren har adgang til (fra det fælles adgangssystem) */ ?>
-<?= adgang_menu(null, 'projektmenu') ?>
 <header class="topbar">
   <nav class="menu">
     <?php
