@@ -575,6 +575,15 @@
     }
   });
 
+  // Adgangssystemets vælger i sidehovedet: for en administrator har formularen både listen og et tomt felt "Andet nr."
+  // med samme navn (adgang_nummer). Sendes begge, vinder det tomme felt, og skiftet sker ikke. Et tomt felt slås derfor
+  // fra, lige før listen sender formularen (lytteren kører i capture-fasen, før listens egen onchange).
+  document.addEventListener('change', ev => {
+    const sel = ev.target.closest('.adgang-vaelger select');
+    if (!sel) return;
+    sel.form.querySelectorAll('input[name=adgang_nummer]').forEach(i => { if (i.value === '') i.disabled = true; });
+  }, true);
+
   // Valgt budgetmåned (?md=) gælder kun, til siden hentes igen: ved genindlæsning vises den aktuelle måned
   try {
     const nav = performance.getEntriesByType('navigation')[0];

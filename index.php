@@ -24,8 +24,8 @@ if (!har_budget()): ?>
 <link rel="stylesheet" href="assets/style.css?v=<?= h((string)@filemtime(__DIR__ . '/assets/style.css')) ?>">
 </head>
 <body>
-<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><?= adgang_dropdown(MENU_IKON, 'projekt-menu') ?></header>
-<main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i menuen øverst til højre.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
+<header class="topbar"><nav class="menu"><a class="active" href="./">Budget</a></nav><div class="adgang"><?= adgang_vaelger() ?></div><?= adgang_dropdown(MENU_IKON, 'projekt-menu') ?></header>
+<main><p class="hint" style="padding:1rem">Vælg hvilket budget (nummer) du vil se i vælgeren øverst eller i menuen øverst til højre.<?= bruger()['numre'] ? '' : ' Der er endnu ingen brugere med numre i projektet – giv adgang i admin-siden under projektets fane "Adgang".' ?></p></main>
 </body>
 </html>
 <?php exit; endif;
@@ -166,6 +166,7 @@ $q = fn(array $p) => '?' . http_build_query(array_filter(array_merge(['P' => $pa
       <span class="md-info">Næste periode (<?= h(k_label($kNu + 1)) ?>) starter <?= h($ugedag($naesteStart)) ?> <?= h($kDato($naesteStart)) ?></span>
     <?php endif; ?>
   </div>
+  <div class="adgang"><?= adgang_vaelger() ?></div>
   <?= adgang_dropdown(MENU_IKON, 'projekt-menu') ?>
 </header>
 
