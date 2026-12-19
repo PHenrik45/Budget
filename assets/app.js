@@ -575,9 +575,9 @@
     }
   });
 
-  // Adgangssystemets vælger: for en administrator har formularen både listen og et tomt felt "Andet nr." med samme
-  // navn (adgang_nummer). Sendes begge, vinder det tomme felt, og skiftet sker ikke. Et tomt felt slås derfor fra,
-  // lige før listen sender formularen (lytteren kører i capture-fasen, før listens egen onchange).
+  // Adgangssystemets vælger i sidehovedet: for en administrator har formularen både listen og et tomt felt "Andet nr."
+  // med samme navn (adgang_nummer). Sendes begge, vinder det tomme felt, og skiftet sker ikke. Et tomt felt slås derfor
+  // fra, lige før listen sender formularen (lytteren kører i capture-fasen, før listens egen onchange).
   document.addEventListener('change', ev => {
     const sel = ev.target.closest('.adgang-vaelger select');
     if (!sel) return;
@@ -593,14 +593,6 @@
       location.replace(url.toString());
     }
   } catch (e) { /* ældre browser: behold måneden */ }
-
-  // Projektmenuen (☰) lukkes ved klik udenfor og med Esc
-  document.addEventListener('click', ev => {
-    document.querySelectorAll('details.projektmenu[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; });
-  });
-  document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') document.querySelectorAll('details.projektmenu[open]').forEach(d => { d.open = false; d.querySelector('summary').focus(); });
-  });
 
   // Luk dialog ved klik udenfor
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
