@@ -376,13 +376,7 @@ dialog::backdrop { background: rgba(5, 10, 40, .55); }
   /* På telefon fylder sidemenuen hele første linje; ikonet står i stedet til højre ud for budgetmåneden */
   .topbar { padding-right: 12px; }
   .topbar .projekt-menu { position: relative; right: auto; top: auto; order: 2; margin-left: auto; }
-  .topbar .adgang { order: 3; flex-basis: 100%; margin-bottom: .4rem; }
 }
-
-/* Det fælles adgangssystems vælger af budget (nummer) i sidehovedet */
-.topbar .adgang { font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
-.topbar .adgang select { font: inherit; padding: .1rem .3rem; }
-.topbar .adgang:empty { display: none; }
 
 /* Combobox: tekstfelt med en liste af forslag */
 .combo { position: relative; display: flex; flex-wrap: wrap; }
